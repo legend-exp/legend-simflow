@@ -75,6 +75,9 @@ TIER_SETTINGS: dict = {
         "build_l200data_pdfs": True,
         "build_runwise_pdfs": True,
         "build_hpge_detector_pdfs": False,
+        "morph_dead_layer": False,
+        "morph_grid": {"fccd_sigma": [-5, 5, 0.5], "dlf": [0, 1, 0.1]},
+        "morph_min_fccd_in_mm": 0.5,
     },
 }
 

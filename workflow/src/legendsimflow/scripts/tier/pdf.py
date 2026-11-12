@@ -16,6 +16,8 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import argparse
+import copy
+import itertools
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -30,26 +32,53 @@ from snakemake_argparse_bridge import snakemake_compatible
 
 from legendsimflow import nersc, patterns, utils
 from legendsimflow.exceptions import SimflowConfigError
-from legendsimflow.metadata import get_tier_settings, runinfo
+from legendsimflow.metadata import (
+    get_sanitized_fccd_uncertainty,
+    get_tier_settings,
+    runinfo,
+)
 from legendsimflow.partitioning import (
     evt_files_by_job,
     primaries_per_run,
     runid_by_period_and_run,
 )
 from legendsimflow.pdf import (
+    build_pdf_grid,
+    collected_energy,
+    fccd_layer_energy,
     fill_evt_histograms,
+    fill_histograms,
+    flatten_surface_steps,
     format_pdf_struct,
+    grid_axis_values,
     group_detectors,
+    mul1_hits,
     new_histograms,
     write_pdf_file,
 )
 from legendsimflow.scripts import log_script_invocation
 from legendsimflow.selections import (
+    aoe_categories,
     aoe_model,
     category_levels,
     evt_fields,
     fccd_by_uid,
+    is_spms_coincident,
+    lar_categories,
 )
+
+
+def _aoe_flags_per_hit(
+    psd: ak.Array, model: str
+) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
+    """Return the A/E flags of :func:`.selections.aoe_flags` for every simulated HPGe hit."""
+
+    def flat(field):
+        return ak.to_numpy(ak.flatten(field))
+
+    aoe = psd[model]
+    high = flat(aoe.is_high_aoe) if model == "pulse_lib" else None
+    return flat(psd.is_good & aoe.has_aoe), flat(aoe.is_single_site), high
 
 
 @snakemake_compatible(
@@ -183,6 +212,13 @@ def main() -> None:
             "run the hit tier with store_surface_steps"
         )
         raise ValueError(msg)
+    morph = tier_pdf_settings.morph_dead_layer
+    if morph and not tier_hit_settings.store_surface_steps:
+        msg = (
+            "morph_dead_layer needs the steps near the n+ surface, "
+            "run the hit tier with store_surface_steps"
+        )
+        raise ValueError(msg)
 
     # name to UID map written at evt-tier build time
     name_to_uid = utils.union_detector_uids(list(evt_files.values()))
@@ -200,16 +236,17 @@ def main() -> None:
             tier_evt_settings.lar_veto_multiplicity_thr,
             tier_evt_settings.lar_veto_energy_sum_pe_thr,
         )
-    if fccd_thr is not None:
-        selection["fccd"] = (
-            fccd_thr,
-            *fccd_by_uid(
-                config.metadata, name_to_uid, tier_hit_settings.surface_depth_in_mm
-            ),
+    if fccd_thr is not None or morph:
+        sorted_uids, fccd_mm = fccd_by_uid(
+            config.metadata, name_to_uid, tier_hit_settings.surface_depth_in_mm
         )
+    if fccd_thr is not None:
+        selection["fccd"] = (fccd_thr, sorted_uids, fccd_mm)
 
     # read only the columns the cuts need: the others are large
-    fields = evt_fields(has_spms_coinc, model, fccd_thr is not None)
+    fields = evt_fields(has_spms_coinc, model, fccd_thr is not None or morph)
+    if morph:
+        fields.append("geds/surface/energy_bulk")
 
     # 5. with files per run, fill one set of histograms per run. When a run is
     # complete, write its file and add it to the sum, to keep few runs in
@@ -217,6 +254,37 @@ def main() -> None:
     open_runs = {}
     done = set()
     sum_histograms, sum_mul2_hist = new_histograms(levels, group_uids)
+
+    # multiplicity-1 histograms at each point of the grid of dead-layer
+    # models, summed over the runs: the FCCD is shifted by fccd_sigma times
+    # its (negative or positive) uncertainty, limited to the physical range
+    if morph:
+        thr = tier_evt_settings.geds_energy_thr_kev
+        uid_to_name = {uid: n for n, uid in name_to_uid.items()}
+        fccd_unc_mm = np.array(
+            [
+                get_sanitized_fccd_uncertainty(config.metadata, uid_to_name[u])
+                for u in sorted_uids
+            ]
+        )
+        morph_axes = {
+            name: tuple(tier_pdf_settings.morph_grid[name])
+            for name in ("fccd_sigma", "dlf")
+        }
+        morph_fccd_range = (
+            tier_pdf_settings.morph_min_fccd_in_mm,
+            tier_hit_settings.surface_depth_in_mm,
+        )
+        morph_points = {}
+        for sigma, dlf in itertools.product(
+            *(grid_axis_values(*axis) for axis in morph_axes.values())
+        ):
+            unc = fccd_unc_mm[:, 1] if sigma >= 0 else fccd_unc_mm[:, 0]
+            morph_points[(float(sigma), float(dlf))] = (
+                np.clip(fccd_mm + sigma * unc, *morph_fccd_range),
+                copy.deepcopy(sum_histograms),
+            )
+        log.info("... building the PDFs at %d dead-layer models", len(morph_points))
 
     def close(runids: Iterable[str]) -> None:
         nonlocal sum_mul2_hist
@@ -286,6 +354,53 @@ def main() -> None:
                 if runid < last and last_job[runid] == job:
                     close([runid])
 
+            if morph:
+                # one entry per hit: the threshold, the multiplicity and the
+                # FCCD tag change with the dead-layer model, the LAr and A/E
+                # categories do not
+                geds = data.geds
+                hit_evt = np.repeat(
+                    np.arange(len(data)), ak.to_numpy(ak.num(geds.energy))
+                )
+                energy_hit = ak.to_numpy(ak.flatten(geds.energy))
+                uid_hit = ak.to_numpy(ak.flatten(geds.rawid))
+                is_good = ak.to_numpy(ak.flatten(geds.quality.is_good_channel))
+                in_category_hit = {}
+                if has_spms_coinc:
+                    lar = lar_categories(
+                        is_spms_coincident(data, *selection["lar_veto"])
+                    )
+                    in_category_hit |= {k: v[hit_evt] for k, v in lar.items()}
+                if model is not None:
+                    in_category_hit |= aoe_categories(
+                        *_aoe_flags_per_hit(geds.psd, model)
+                    )
+
+                steps = flatten_surface_steps(geds, sorted_uids)
+                collected_nominal = collected_energy(
+                    steps, fccd_mm, tier_hit_settings.dead_layer_fraction
+                )
+                for (_, dlf), (fccd_morph, hists) in morph_points.items():
+                    # nominal (smeared) energy plus the change of collected energy
+                    energy_morph = energy_hit + (
+                        collected_energy(steps, fccd_morph, dlf) - collected_nominal
+                    )
+                    in_cat = in_category_hit
+                    if fccd_thr is not None:
+                        tagged = fccd_layer_energy(steps, fccd_morph) > fccd_thr
+                        in_cat = in_cat | {
+                            "is_fccd_tagged": tagged,
+                            "not_fccd_tagged": ~tagged,
+                        }
+                    m1 = mul1_hits(energy_morph, hit_evt, is_good, thr)
+                    fill_histograms(
+                        hists,
+                        energy_morph[m1],
+                        uid_hit[m1],
+                        {k: v[m1] for k, v in in_cat.items()},
+                        group_uids,
+                    )
+
         close([r for r in open_runs if last_job[r] == job])
 
     # the runs without events
@@ -298,6 +413,24 @@ def main() -> None:
         format_pdf_struct(sum_histograms, levels, sum_mul2_hist),
         nr_sim_events=n_primaries,
     )
+
+    if morph:
+        log.info("... writing the dead-layer grids")
+        paths = [
+            "/".join(("mul1", *combo, g))
+            for combo, per_group in sum_histograms.items()
+            for g in per_group
+        ]
+
+        def morph_pdfs(pars):
+            hists = morph_points[(pars["fccd_sigma"], pars["dlf"])][1]
+            point = format_pdf_struct(hists, levels)
+            return {p: point[p] for p in paths}
+
+        morph_output = Struct()
+        for path, grid in build_pdf_grid(morph_pdfs, morph_axes).items():
+            morph_output.add_field(path, grid)
+        lh5.write(morph_output, "pdf_morph", args.pdf_file, wo_mode="append")
 
 
 if __name__ == "__main__":
