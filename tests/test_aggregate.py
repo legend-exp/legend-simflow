@@ -252,6 +252,28 @@ def test_hpge_modeling_with_impurity_model(fresh_config, monkeypatch, tmp_path):
     assert not agg.gen_hpge_modeling_status(config, runid)["V99000A"]["is_modelable"]
 
 
+def test_hpge_without_impurity_curve(fresh_config, monkeypatch, caplog, tmp_path):
+    config = fresh_config
+    monkeypatch.setattr(agg, "crystal_meta", lambda *_: None)
+    msg = "V99000A is 80 mm tall and has no impurity curve"
+
+    # with the depletion voltage only, the constant default is used
+    status = agg.gen_list_of_all_hpges_valid_for_modeling(config)
+    assert status["l200-p02-r000-phy"]["V99000A"]["is_modelable"]
+    assert caplog.text.count(msg) == 1
+
+    # with a tuned impurity model the linear default is used: no warning
+    caplog.clear()
+    impurity_file = tmp_path / "impurity.yaml"
+    dbetto.utils.write_dict(
+        {"V99000A": {"slope": 0.1, "depletion_voltage": 3000}}, impurity_file
+    )
+    config.paths.hpge_impurity_model = str(impurity_file)
+    status = agg.gen_list_of_all_hpges_valid_for_modeling(config)
+    assert status["l200-p02-r000-phy"]["V99000A"]["is_modelable"]
+    assert msg not in caplog.text
+
+
 def test_hpge_is_modelable_with_impurity_tuning(config):
     kwargs = {
         "usability": "on",

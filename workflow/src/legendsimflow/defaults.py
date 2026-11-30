@@ -130,6 +130,16 @@ PAR_SETTINGS: dict = {
     },
     "modeling": {
         "min_voltage_above_depletion_in_V": 100,
+        "default_impurity_curve": {
+            "tuned_on_data": {
+                "model": "linear_boule",
+                "parameters": {"a": 5.0, "b": 0.1},
+            },
+            "depletion_voltage_only": {
+                "model": "constant_boule",
+                "parameters": {"value": 10.0},
+            },
+        },
     },
     "superpulses": {
         "build_per_runid": False,

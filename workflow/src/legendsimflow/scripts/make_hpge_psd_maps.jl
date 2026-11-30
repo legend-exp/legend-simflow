@@ -98,6 +98,12 @@ function main()
         help = "YAML file with the tuned impurity-profile slope and depletion voltage, keyed by detector (optional; metadata values used if absent)"
         default = nothing
     end
+    @add_arg_table s begin
+        "--default-impurity-curve"
+        help = "Impurity curve used when the crystal metadata has none: a crystal-metadata model followed by its parameters, e.g. `linear_boule a=5 b=0.1` (optional)"
+        nargs = '*'
+        default = String[]
+    end
     parsed_args = parse_args(s)
 
     det = parsed_args["detector"]
@@ -111,7 +117,8 @@ function main()
 
     raw_opv = parsed_args["opv"]
     opv_val = isnothing(raw_opv) ? nothing : parse(Float32, raw_opv)
-    meta, xtal, opv_val = load_detector_metadata(meta_path, det, opv_val)
+    meta, xtal, opv_val =
+        load_detector_metadata(meta_path, det, opv_val, default_impurity_curve = parsed_args["default-impurity-curve"])
 
 
     # tuned impurity profile: rescale its non-constant part by `slope` and

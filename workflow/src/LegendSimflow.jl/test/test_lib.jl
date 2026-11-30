@@ -59,6 +59,33 @@ end
     # opv should be read from metadata and match provided value
     @test opv == Float32(meta_dict.characterization.l200_site.recommended_voltage_in_V)
 
+    # the crystal metadata curve is kept when present
+    default_curve = ["linear_boule", "a=5", "b=0.1"]
+    _, xtal, _ = load_detector_metadata(meta, det, opv_val, default_impurity_curve = default_curve)
+    @test xtal.impurity_curve.model == "linear_exponential_boule"
+
+    # without a crystal file the default curve is used, with the boule origin at
+    # the top face of the detector
+    mktempdir() do tmp
+        diodes = joinpath(tmp, "hardware", "detectors", "germanium", "diodes")
+        mkpath(diodes)
+        cp(joinpath(meta, "hardware", "detectors", "germanium", "diodes", "$det.yaml"), joinpath(diodes, "$det.yaml"))
+
+        meta_dict, xtal, _ = load_detector_metadata(tmp, det, opv_val, default_impurity_curve = default_curve)
+        @test xtal.impurity_curve.model == "linear_boule"
+        @test xtal.impurity_curve.parameters.a == 5.0
+        @test xtal.impurity_curve.parameters.b == 0.1
+        @test xtal.slices.A.detector_offset_in_mm == meta_dict.geometry.height_in_mm
+
+        # the impurity density is highest at the p+ contact (z = 0)
+        sim = Simulation{Float64}(LegendData, meta_dict, xtal, HPGeEnvironment("LAr", 87.0u"K"))
+        rho(z) = SolidStateDetectors.get_impurity_density(
+            sim.detector.semiconductor.impurity_density_model,
+            CartesianPoint{Float64}(0, 0, z)
+        )
+        @test abs(rho(0.0)) > abs(rho(0.07))
+    end
+
 end
 
 @testset "impurity_curves" begin

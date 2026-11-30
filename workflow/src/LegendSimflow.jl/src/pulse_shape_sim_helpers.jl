@@ -29,21 +29,31 @@ const NEIGHBOR_OFFSETS_8CONN = [(-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1,
 
 
 """
-    load_detector_metadata(meta_path::String, det::String, opv_val::Union{Real, Nothing} = nothing)
+    load_detector_metadata(meta_path::String, det::String, opv_val::Union{Real, Nothing} = nothing;
+                           default_impurity_curve = String[])
 
 Load detector and crystal metadata from legend-metadata, and set the operational voltage.
+
+If the crystal metadata has no impurity curve for the detector slice (or there is
+no crystal file), the curve given in `default_impurity_curve` is used instead.
+It has the form `["linear_boule", "a=5", "b=0.1"]`: a crystal-metadata impurity
+model followed by its parameters, in units of 1e9 cm^-3 and mm. The boule
+coordinate is placed with its origin at the top face of the detector (the face
+opposite the p+ contact), i.e. `detector_offset_in_mm` is the detector height.
 
 # Arguments
 - `meta_path`: Path to legend-metadata
 - `det`: HPGe detector name (e.g. "V03422A")
 - `opv_val`: Operational voltage in V. If `nothing`, the value from metadata is used.
+- `default_impurity_curve`: Fallback impurity curve (see above). Empty: no fallback.
 
 # Returns
 - `Tuple`: `(meta, xtal, opv_val)` where `meta` is the detector metadata (PropDict),
   `xtal` is the crystal metadata (PropDict), and `opv_val` is the operational voltage
   in V (as provided, or the metadata value as Float32)
 """
-function load_detector_metadata(meta_path::String, det::String, opv_val::Union{Real,Nothing} = nothing)
+function load_detector_metadata(meta_path::String, det::String, opv_val::Union{Real,Nothing} = nothing;
+    default_impurity_curve::AbstractVector{<:AbstractString} = String[])
 
     meta = readprops("$meta_path/hardware/detectors/germanium/diodes/$det.yaml")
 
@@ -57,7 +67,24 @@ function load_detector_metadata(meta_path::String, det::String, opv_val::Union{R
 
     ids = Dict("bege" => "B", "coax" => "C", "ppc" => "P", "icpc" => "V")
     crystal = ids[meta.type] * @sprintf("%02d", meta.production.order) * meta.production.crystal
-    xtal = readprops("$meta_path/hardware/detectors/germanium/crystals/$crystal.yaml")
+    xtal_file = "$meta_path/hardware/detectors/germanium/crystals/$crystal.yaml"
+    xtal = isfile(xtal_file) ? readprops(xtal_file) : PropDict()
+
+    slice = Symbol(meta.production.slice)
+    has_curve = haskey(xtal, :impurity_curve) && haskey(xtal, :slices) && haskey(xtal.slices, slice)
+    if !has_curve && !isempty(default_impurity_curve)
+        model, pars... = default_impurity_curve
+        parameters = PropDict(Dict(Symbol(k) => parse(Float64, v) for (k, v) in split.(pars, "=")))
+        @warn "No impurity curve for $det in the crystal metadata, using the default $model curve with $parameters"
+        xtal.impurity_curve = PropDict(
+            Dict(
+                :model => model,
+                :parameters => parameters,
+                :corrections => PropDict(Dict(:scale => 1.0, :offset => 0.0))
+            )
+        )
+        xtal.slices = PropDict(Dict(slice => PropDict(Dict(:detector_offset_in_mm => meta.geometry.height_in_mm))))
+    end
 
     return meta, xtal, opv_val
 end
