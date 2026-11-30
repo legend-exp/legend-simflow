@@ -123,8 +123,10 @@ how far above its depletion voltage a detector must be operated to get a
 pulse-shape model (see {ref}`hpge-modeling-criteria`). It is not used when the
 production uses tuned impurity profiles, nor in the impurity tuning itself.
 
-It also sets `default_impurity_curve`, the impurity profile of the detectors
-whose crystal metadata has none:
+It also sets `default_impurity_curve`, the starting impurity profile for
+detectors whose crystal metadata has none. It is only an initial choice: the
+overall density is always rescaled to match the depletion voltage, and when
+tuning on data the gradient is tuned as well:
 
 ```{code-block} yaml
 :caption: pars/{experiment}/geds/modeling/settings.yaml
@@ -132,25 +134,25 @@ whose crystal metadata has none:
 default_impurity_curve:
   tuned_on_data:
     model: linear_boule
-    parameters: {a: 5.0, b: 0.1}
+    parameters:
+      a: 5.0
+      b: 0.1
   depletion_voltage_only:
     model: constant_boule
-    parameters: {value: 10.0}
+    parameters:
+      value: 10.0
 ```
 
 `tuned_on_data` is used when the impurity profiles are tuned on data
 (`tune_hpge_impurities_on_data` or a tuned impurity model, see
-[](impurity-tuning.md)). The tuning scales its gradient.
-`depletion_voltage_only` is used otherwise.
+[](impurity-tuning.md)). `depletion_voltage_only` is used otherwise.
 
 The `model` and `parameters` follow the `impurity_curve` of the crystal
 metadata. Impurity densities are in units of 10⁹ cm⁻³ and lengths in mm. The
 boule coordinate starts at the top face of the detector (the face opposite the
-p+ contact) and increases towards the p+ contact. The default above is therefore
-(5 + 0.1 · (H − z)) × 10⁹ cm⁻³, with H the detector height and z the height
-above the p+ contact face. The impurity density increases towards the p+
-contact, as for all the LEGEND-200 ICPCs with a measured profile. In every case
-the density is then rescaled to match the depletion voltage.
+p+ contact) and increases towards the p+ contact. With a positive `b`, the
+impurity density therefore increases towards the p+ contact, as for all the
+LEGEND-200 ICPCs with a measured profile.
 
 A warning is emitted for each detector taller than 50 mm that uses the constant
 profile, since it neglects the impurity gradient along the detector axis.
