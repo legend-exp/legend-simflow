@@ -150,6 +150,7 @@ function main()
     @add_arg_table s begin
         "--default-impurity-curve"
         help = "Impurity curve used when the crystal metadata has none: a crystal-metadata model followed by its parameters, e.g. `linear_boule a=5 b=0.1` (optional)"
+        arg_type = String
         nargs = '*'
         default = String[]
     end
