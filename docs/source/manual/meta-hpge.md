@@ -123,14 +123,17 @@ how far above its depletion voltage a detector must be operated to get a
 pulse-shape model (see {ref}`hpge-modeling-criteria`). It is not used when the
 production uses tuned impurity profiles, nor in the impurity tuning itself.
 
-It also sets `default_impurity_curve`, the starting impurity profile for
-detectors whose crystal metadata has none. It is only an initial choice: the
-overall density is always rescaled to match the depletion voltage, and when
-tuning on data the gradient is tuned as well:
+By default (`use_default_impurity_curve: false`), detectors whose crystal
+metadata has no impurity profile are not modelled. Set
+`use_default_impurity_curve: true` to model them with `default_impurity_curve`
+instead. This is only the starting impurity profile: the overall density is
+always rescaled to match the depletion voltage, and when tuning on data the
+gradient is tuned as well:
 
 ```{code-block} yaml
 :caption: pars/{experiment}/geds/modeling/settings.yaml
 
+use_default_impurity_curve: true
 default_impurity_curve:
   tuned_on_data:
     model: linear_boule

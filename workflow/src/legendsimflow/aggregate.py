@@ -308,6 +308,7 @@ def _hpge_is_modelable(
     psd_usability: str,
     min_voltage_above_depletion: int | None,
     tuned_hpges: Iterable[str] | None = None,
+    use_default_impurity_curve: bool = False,
 ) -> bool:
     """Whether the HPGe `name` is valid for drift-time-map modeling.
 
@@ -352,7 +353,18 @@ def _hpge_is_modelable(
         if operational_voltage < depletion_voltage + min_voltage_above_depletion:
             return False
 
-    return True
+    return use_default_impurity_curve or _has_impurity_curve(config, diode)
+
+
+def _has_impurity_curve(config: SimflowConfig, diode: AttrsDict) -> bool:
+    """Whether the crystal metadata has an impurity curve for the diode slice."""
+    # same check as load_detector_metadata() in LegendSimflow.jl
+    m = crystal_meta(config, diode)
+    return (
+        m is not None
+        and "impurity_curve" in m
+        and diode.production.slice in m.get("slices", {})
+    )
 
 
 def gen_hpge_modeling_status(
@@ -377,10 +389,11 @@ def gen_hpge_modeling_status(
 
     A detector ``is_modelable`` when all of the following hold: it is ``ON``
     (i.e. not OFF or AC), it is not listed in the validity-based skip metadata
-    ``simprod/config/pars/{experiment}/geds/skip/`` for `runid`, and it has an
-    operational voltage. Detectors without an impurity curve in the crystal
-    metadata are modeled with the ``default_impurity_curve`` of the
-    ``modeling`` par settings.
+    ``simprod/config/pars/{experiment}/geds/skip/`` for `runid`, it has an
+    operational voltage, and its crystal metadata provides an impurity curve.
+    The last criterion is dropped when ``use_default_impurity_curve`` is set in
+    the ``modeling`` par settings: detectors without a curve then get the
+    ``default_impurity_curve``.
     Further criteria depend on the ``tune_hpge_impurities_on_data`` hit-tier setting
     (default ``False``):
 
@@ -412,15 +425,14 @@ def gen_hpge_modeling_status(
     tune_hpge_impurities_on_data = get_tier_settings(
         config, "hit"
     ).tune_hpge_impurities_on_data
+    modeling = get_par_settings(config, "modeling")
     min_voltage_above_depletion = None
     tuned_hpges = None
     if not tune_hpge_impurities_on_data:
         if "hpge_impurity_model" in config.paths:
             tuned_hpges = set(dbetto.utils.load_dict(config.paths.hpge_impurity_model))
         else:
-            min_voltage_above_depletion = get_par_settings(
-                config, "modeling"
-            ).min_voltage_above_depletion_in_V
+            min_voltage_above_depletion = modeling.min_voltage_above_depletion_in_V
 
     opvs = metadata.hardware.configuration.opvs.on(timestamp)
 
@@ -452,6 +464,7 @@ def gen_hpge_modeling_status(
                 psd_usability,
                 min_voltage_above_depletion,
                 tuned_hpges,
+                modeling.use_default_impurity_curve,
             ),
             "operational_voltage_in_V": operational_voltage,
             "usability": usability,
@@ -511,9 +524,10 @@ def gen_list_of_all_hpges_valid_for_modeling(
     both modelable and non-modelable detectors. Filter on ``is_modelable`` to recover the
     detectors valid for modeling.
 
-    Warns once for each modelable detector taller than 50 mm that gets the
-    constant default impurity curve, i.e. it has no impurity curve in the
-    crystal metadata and the impurities are not tuned on data.
+    With ``use_default_impurity_curve``, warns once for each modelable detector
+    taller than 50 mm that gets the constant default impurity curve, i.e. it has
+    no impurity curve in the crystal metadata and the impurities are not tuned
+    on data.
     """
     all_runids = set()
     for simid in gen_list_of_all_simids(config):
@@ -527,7 +541,7 @@ def gen_list_of_all_hpges_valid_for_modeling(
         get_tier_settings(config, "hit").tune_hpge_impurities_on_data
         or "hpge_impurity_model" in config.paths
     )
-    if not tuned:
+    if get_par_settings(config, "modeling").use_default_impurity_curve and not tuned:
         modelable = {
             name
             for dets in status.values()
@@ -536,14 +550,10 @@ def gen_list_of_all_hpges_valid_for_modeling(
         }
         for name in sorted(modelable):
             diode = config.metadata.hardware.detectors.germanium.diodes[name]
-            m = crystal_meta(config, diode)
-            # same check as load_detector_metadata() in LegendSimflow.jl
-            has_curve = (
-                m is not None
-                and "impurity_curve" in m
-                and diode.production.slice in m.get("slices", {})
-            )
-            if not has_curve and diode.geometry.height_in_mm > 50:
+            if (
+                not _has_impurity_curve(config, diode)
+                and diode.geometry.height_in_mm > 50
+            ):
                 log.warning(
                     "%s is %s mm tall and has no impurity curve in the crystal "
                     "metadata: it is modeled with a constant impurity density, "

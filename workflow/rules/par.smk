@@ -45,12 +45,20 @@ if _ssd_scan_grid_size is None:
 # impurity curve for HPGes without one in the crystal metadata. Linear when the
 # impurities are tuned on data (the tuning sets the gradient), constant when
 # only the depletion voltage is known
-_default_curve = get_par_settings(config, "modeling").default_impurity_curve[
-    "tuned_on_data" if _tune_impurity or _impurity_model else "depletion_voltage_only"
-]
-_default_impurity_opt = "--default-impurity-curve " + " ".join(
-    [_default_curve.model] + [f"{k}={v}" for k, v in _default_curve.parameters.items()]
-)
+_modeling_settings = get_par_settings(config, "modeling")
+_default_impurity_opt = ""
+if _modeling_settings.use_default_impurity_curve:
+    _default_curve = _modeling_settings.default_impurity_curve[
+        (
+            "tuned_on_data"
+            if _tune_impurity or _impurity_model
+            else "depletion_voltage_only"
+        )
+    ]
+    _default_impurity_opt = "--default-impurity-curve " + " ".join(
+        [_default_curve.model]
+        + [f"{k}={v}" for k, v in _default_curve.parameters.items()]
+    )
 
 
 def smk_curr_mwa(wildcards):

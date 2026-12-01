@@ -213,7 +213,12 @@ def test_hpge_modeling_voltage_threshold_configurable(fresh_config, monkeypatch)
         agg,
         "get_par_settings",
         lambda _cfg, par: AttrsDict(
-            {"min_voltage_above_depletion_in_V": 300} if par == "modeling" else {}
+            {
+                "min_voltage_above_depletion_in_V": 300,
+                "use_default_impurity_curve": False,
+            }
+            if par == "modeling"
+            else {}
         ),
     )
     assert not agg.gen_hpge_modeling_status(config, runid)["V99000A"]["is_modelable"]
@@ -235,7 +240,12 @@ def test_hpge_modeling_with_impurity_model(fresh_config, monkeypatch, tmp_path):
         agg,
         "get_par_settings",
         lambda _cfg, par: AttrsDict(
-            {"min_voltage_above_depletion_in_V": 300} if par == "modeling" else {}
+            {
+                "min_voltage_above_depletion_in_V": 300,
+                "use_default_impurity_curve": False,
+            }
+            if par == "modeling"
+            else {}
         ),
     )
     impurity_file = tmp_path / "impurity.yaml"
@@ -256,6 +266,19 @@ def test_hpge_without_impurity_curve(fresh_config, monkeypatch, caplog, tmp_path
     config = fresh_config
     monkeypatch.setattr(agg, "crystal_meta", lambda *_: None)
     msg = "V99000A is 80 mm tall and has no impurity curve"
+
+    # by default, detectors without a curve are not modeled
+    status = agg.gen_list_of_all_hpges_valid_for_modeling(config)
+    assert not status["l200-p02-r000-phy"]["V99000A"]["is_modelable"]
+    assert msg not in caplog.text
+
+    modeling = agg.get_par_settings(config, "modeling")
+    modeling.use_default_impurity_curve = True
+    monkeypatch.setattr(
+        agg,
+        "get_par_settings",
+        lambda _cfg, par: modeling if par == "modeling" else AttrsDict({}),
+    )
 
     # with the depletion voltage only, the constant default is used
     status = agg.gen_list_of_all_hpges_valid_for_modeling(config)

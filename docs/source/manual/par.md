@@ -64,6 +64,9 @@ be modelled in a run when:
   {ref}`skip-metadata-dir`; the reason given there is documentation only, the
   workflow does not read it);
 - it has an operational voltage;
+- its crystal metadata gives an impurity profile. An experiment can instead give
+  these detectors a default profile, which is off by default (see
+  {ref}`modeling-settings-meta`);
 - it is operated at least 100 V above its depletion voltage, taken from the
   detector metadata. Each experiment can change this margin (see
   {ref}`modeling-settings-meta`).
@@ -74,9 +77,6 @@ listed in the file of tuned profiles, whose depletion voltage then replaces the
 one of the metadata in the simulation. The margin above depletion is not
 checked. The tuning production itself selects the detectors in its own way,
 described on the same page.
-
-Detectors without an impurity profile in the crystal metadata use a default
-profile (see {ref}`modeling-settings-meta`).
 
 The outcome is cached in the detector-info files ({ref}`par-detinfo`).
 
