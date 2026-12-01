@@ -18,36 +18,29 @@
 import argparse
 from pathlib import Path
 
-import awkward as ak
 import legenddataflowscripts as ldfs
 import legenddataflowscripts.utils
 import lh5
 from dbetto.utils import load_dict
-from lgdo import Scalar
 from snakemake_argparse_bridge import snakemake_compatible
 
 from legendsimflow import nersc, patterns, utils
 from legendsimflow.exceptions import SimflowConfigError
 from legendsimflow.metadata import get_tier_settings, runinfo
 from legendsimflow.pdf import (
-    fill_histograms,
+    fill_evt_histograms,
     format_pdf_struct,
     group_detectors,
     new_histograms,
+    write_pdf_file,
 )
 from legendsimflow.scripts import log_script_invocation
 from legendsimflow.selections import (
-    aoe_categories,
-    aoe_flags,
     aoe_model,
     attach_modelable_flag,
     category_levels,
-    has_hpge_multiplicity,
+    evt_fields,
     is_clean_event,
-    is_hpge_hit_above_thr,
-    is_spms_coincident,
-    lar_categories,
-    one_hit,
 )
 
 
@@ -161,24 +154,13 @@ def main() -> None:
     levels = category_levels(has_spms_coinc, model, None)
     histograms, mul2_hist = new_histograms(levels, group_rawids)
 
-    fields = [
-        "trigger/period",
-        "trigger/run",
-        "trigger/is_forced",
-        "coincident/puls",
-        "coincident/muon",
-        "coincident/muon_offline",
-        "geds/energy",
-        "geds/rawid",
-        "geds/quality/is_good_channel",
-        "geds/quality/is_bb_like",
-    ]
+    fields = evt_fields(has_spms_coinc, model, data=True)
+    lar_veto = None
     if has_spms_coinc:
-        fields += ["spms/multiplicity", "spms/energy_sum"]
-    if model is not None:
-        fields += ["geds/psd/low_aoe/is_good", "geds/psd/low_aoe/is_single_site"]
-    if model == "pulse_lib":
-        fields.append("geds/psd/high_aoe/is_bulk")
+        lar_veto = (
+            tier_evt_settings.lar_veto_multiplicity_thr,
+            tier_evt_settings.lar_veto_energy_sum_pe_thr,
+        )
 
     log.info("... beginning iteration over %s", evt_files)
 
@@ -192,38 +174,21 @@ def main() -> None:
         data = data[is_clean_event(data)]
         if model is not None:
             data = attach_modelable_flag(data, config, is_modelable)
-        is_hit = is_hpge_hit_above_thr(data, energy_thr_kev)
-
-        energy_m2 = data.geds.energy[is_hit][
-            has_hpge_multiplicity(data, 2, None, energy_thr_kev)
-        ]
-        mul2_hist.fill(ak.min(energy_m2, axis=-1), ak.max(energy_m2, axis=-1))
-
-        evt_m1 = data[has_hpge_multiplicity(data, 1, None, energy_thr_kev)]
-        hit = one_hit(evt_m1, energy_thr_kev)
-        energy = ak.to_numpy(hit.energy)
-        rawid = ak.to_numpy(hit.rawid)
-
-        in_category = {}
-        if has_spms_coinc:
-            in_category |= lar_categories(
-                is_spms_coincident(
-                    evt_m1,
-                    tier_evt_settings.lar_veto_multiplicity_thr,
-                    tier_evt_settings.lar_veto_energy_sum_pe_thr,
-                )
-            )
-        if model is not None:
-            in_category |= aoe_categories(*aoe_flags(evt_m1, model, energy_thr_kev))
-
-        fill_histograms(histograms, energy, rawid, in_category, group_rawids)
+        fill_evt_histograms(
+            histograms,
+            mul2_hist,
+            data,
+            group_rawids,
+            energy_thr_kev=energy_thr_kev,
+            aoe_model=model,
+            lar_veto=lar_veto,
+        )
 
     log.info("... convert histograms to lgdo")
-    output = format_pdf_struct(histograms, levels, mul2_hist)
-
-    lh5.write(output, "pdf", pdf_file, wo_mode="w")
-    lh5.write(
-        Scalar(float(info.livetime_in_s)), "livetime_in_s", pdf_file, wo_mode="append"
+    write_pdf_file(
+        pdf_file,
+        format_pdf_struct(histograms, levels, mul2_hist),
+        livetime_in_s=float(info.livetime_in_s),
     )
 
 

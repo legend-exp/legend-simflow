@@ -31,11 +31,23 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from fnmatch import fnmatch
 from pathlib import Path
 
+import awkward as ak
 import h5py
 import hist
 import lh5
 import numpy as np
 from lgdo import Histogram, Scalar, Struct
+
+from .selections import (
+    aoe_categories,
+    aoe_flags,
+    fccd_categories,
+    has_hpge_multiplicity,
+    is_hpge_hit_above_thr,
+    is_spms_coincident,
+    lar_categories,
+    one_hit,
+)
 
 log = logging.getLogger(__name__)
 
@@ -262,6 +274,73 @@ def fill_histograms(
                 per_group[g].fill(energy_sorted[lo:hi])
 
 
+def fill_evt_histograms(
+    histograms: Mapping[tuple[str, ...], Mapping[str, hist.Hist]],
+    mul2_hist: hist.Hist,
+    evt: ak.Array,
+    group_ids: Mapping[str, np.ndarray],
+    *,
+    energy_thr_kev: float,
+    aoe_model: str | None,
+    lar_veto: tuple[int, float] | None = None,
+    fccd: tuple[float, np.ndarray, np.ndarray] | None = None,
+) -> None:
+    """Select the events of the `evt` tier and fill the histograms of :func:`new_histograms`.
+
+    Multiplicity-2 events fill `mul2_hist` with the lower and the higher hit
+    energy. Multiplicity-1 events fill `histograms` by category (see
+    :mod:`legendsimflow.selections`) and detector group, with
+    :func:`fill_histograms`. The category levels must be those the histograms
+    were made with.
+
+    Parameters
+    ----------
+    histograms
+        the energy histograms, by combination of categories and group.
+    mul2_hist
+        the 2D histogram of the multiplicity-2 events.
+    evt
+        events of the `evt` tier, simulated or data.
+    group_ids
+        IDs of the detectors of each group, see :func:`group_detectors`.
+    energy_thr_kev
+        hit energy threshold in keV.
+    aoe_model
+        the A/E model, see :func:`.selections.aoe_model`. `None`: no A/E level.
+    lar_veto
+        SiPM multiplicity threshold and photoelectron sum threshold of the LAr
+        veto, see :func:`.selections.is_spms_coincident`. `None`: no LAr level.
+    fccd
+        energy threshold in keV of the FCCD tag, then the sorted detector UIDs
+        and their FCCD in mm from :func:`.selections.fccd_by_uid`. `None`: no
+        FCCD level.
+    """
+    is_hit = is_hpge_hit_above_thr(evt, energy_thr_kev)
+    energy_m2 = evt.geds.energy[is_hit][
+        has_hpge_multiplicity(evt, 2, None, energy_thr_kev)
+    ]
+    mul2_hist.fill(ak.min(energy_m2, axis=-1), ak.max(energy_m2, axis=-1))
+
+    # multiplicity-1 events have exactly one hit above threshold
+    evt_m1 = evt[has_hpge_multiplicity(evt, 1, None, energy_thr_kev)]
+    hit = one_hit(evt_m1, energy_thr_kev)
+    energy = ak.to_numpy(hit.energy)
+    detector = ak.to_numpy(hit.rawid)
+
+    # event masks of the categories of all levels
+    in_category = {}
+    if lar_veto is not None:
+        in_category |= lar_categories(is_spms_coincident(evt_m1, *lar_veto))
+    if aoe_model is not None:
+        in_category |= aoe_categories(*aoe_flags(evt_m1, aoe_model, energy_thr_kev))
+    if fccd is not None:
+        fccd_thr, sorted_uids, fccd_mm = fccd
+        fccd_of_hit = fccd_mm[np.searchsorted(sorted_uids, detector)]
+        in_category |= fccd_categories(evt_m1, fccd_of_hit, fccd_thr, energy_thr_kev)
+
+    fill_histograms(histograms, energy, detector, in_category, group_ids)
+
+
 def format_pdf_struct(
     histograms: Mapping[tuple[str, ...], Mapping[str, hist.Hist]],
     levels: Sequence[Mapping[str, str]],
@@ -304,6 +383,33 @@ def format_pdf_struct(
             ),
         )
     return output
+
+
+def write_pdf_file(
+    lh5_file: str | Path,
+    pdf: Struct,
+    *,
+    nr_sim_events: int | None = None,
+    livetime_in_s: float | None = None,
+) -> None:
+    """Write a pdf tier file: the ``pdf`` struct and its normalisation.
+
+    Parameters
+    ----------
+    lh5_file
+        the file to write.
+    pdf
+        the histograms, see :func:`format_pdf_struct`.
+    nr_sim_events
+        number of simulated primaries (simulations).
+    livetime_in_s
+        livetime in s (data).
+    """
+    lh5.write(pdf, "pdf", lh5_file, wo_mode="w")
+    if nr_sim_events is not None:
+        lh5.write(Scalar(nr_sim_events), "nr_sim_events", lh5_file, wo_mode="append")
+    if livetime_in_s is not None:
+        lh5.write(Scalar(livetime_in_s), "livetime_in_s", lh5_file, wo_mode="append")
 
 
 def histogram_paths(lh5_file: str | Path) -> list[str]:

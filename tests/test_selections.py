@@ -11,6 +11,7 @@ from legendsimflow.selections import (
     aoe_model,
     attach_modelable_flag,
     category_levels,
+    evt_fields,
     fccd_by_uid,
     fccd_categories,
     has_hpge_multiplicity,
@@ -122,6 +123,25 @@ def test_category_levels():
         ["is_ss_aoe", "is_low_aoe", "is_invalid_aoe"]
     ]
     assert category_levels(False, None, None) == []
+
+
+def test_evt_fields():
+    base = evt_fields(False, None)
+    assert "geds/energy" in base
+    assert "trigger/run" in base
+    assert not any(f.startswith(("spms/", "geds/psd/", "geds/surface/")) for f in base)
+
+    sim = evt_fields(True, "pulse_lib", has_fccd_tag=True)
+    assert {"spms/multiplicity", "geds/psd/is_good", "geds/psd/pulse_lib"} <= set(sim)
+    assert "geds/surface/edep" in sim
+    assert "trigger/is_forced" not in sim
+
+    data = evt_fields(True, "pulse_lib", data=True)
+    assert {"trigger/is_forced", "coincident/muon", "geds/quality/is_bb_like"} <= set(
+        data
+    )
+    assert {"geds/psd/low_aoe/is_single_site", "geds/psd/high_aoe/is_bulk"} <= set(data)
+    assert "geds/psd/high_aoe/is_bulk" not in evt_fields(True, "single_temp", data=True)
 
 
 def test_lar_veto():

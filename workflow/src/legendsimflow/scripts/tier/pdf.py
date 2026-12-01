@@ -16,7 +16,6 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import argparse
-import re
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -26,33 +25,31 @@ import legenddataflowscripts.utils
 import lh5
 import numpy as np
 from dbetto.utils import load_dict
-from lgdo import Scalar, Struct
+from lgdo import Struct
 from snakemake_argparse_bridge import snakemake_compatible
 
 from legendsimflow import nersc, patterns, utils
 from legendsimflow.exceptions import SimflowConfigError
-from legendsimflow.metadata import get_tier_settings, parse_runid, runinfo
-from legendsimflow.partitioning import primaries_per_run
+from legendsimflow.metadata import get_tier_settings, runinfo
+from legendsimflow.partitioning import (
+    evt_files_by_job,
+    primaries_per_run,
+    runid_by_period_and_run,
+)
 from legendsimflow.pdf import (
-    fill_histograms,
+    fill_evt_histograms,
     format_pdf_struct,
     group_detectors,
     merge_pdf_files,
     new_histograms,
+    write_pdf_file,
 )
 from legendsimflow.scripts import log_script_invocation
 from legendsimflow.selections import (
-    aoe_categories,
-    aoe_flags,
     aoe_model,
     category_levels,
+    evt_fields,
     fccd_by_uid,
-    fccd_categories,
-    has_hpge_multiplicity,
-    is_hpge_hit_above_thr,
-    is_spms_coincident,
-    lar_categories,
-    one_hit,
 )
 
 
@@ -120,6 +117,8 @@ def main() -> None:
     )
     log_script_invocation(log, "tier-pdf", parser, args)
 
+    # 1. the partition file tells which runs have events in which job: needed
+    # to assign each event to its run
     partitions = load_dict(nersc.dvs_ro(config, args.simstat_part_file))
     runlist = sorted(set(args.runlist))
     if extra := {r for part in partitions.values() for r in part} - set(runlist):
@@ -127,16 +126,7 @@ def main() -> None:
         raise SimflowConfigError(msg)
 
     # the evt tier stores only the period and run of each event
-    runid_of = {}
-    for runid in runlist:
-        key = parse_runid(runid)[1:3]
-        if key in runid_of:
-            msg = (
-                f"{runid_of[key]} and {runid} differ only by the data type, "
-                "their events cannot be told apart in the evt tier"
-            )
-            raise SimflowConfigError(msg)
-        runid_of[key] = runid
+    runid_of = runid_by_period_and_run(runlist)
 
     # the last job holding events of each run: its file is written after it
     last_job = {}
@@ -144,20 +134,10 @@ def main() -> None:
         for runid in partitions[job]:
             last_job[runid] = job
 
-    evt_files = {}
-    for f in nersc.dvs_ro(config, list(args.evt_files)):
-        m = re.search(r"job_\d+", Path(f).name)
-        if m is None or m.group() in evt_files:
-            msg = f"{f} has no job number or the same as another evt file"
-            raise RuntimeError(msg)
-        evt_files[m.group()] = str(f)
-    if set(evt_files) != set(partitions):
-        msg = (
-            f"the evt files are of jobs {sorted(evt_files)}, "
-            f"the partition file of jobs {sorted(partitions)}"
-        )
-        raise RuntimeError(msg)
+    evt_files = evt_files_by_job(nersc.dvs_ro(config, list(args.evt_files)), partitions)
 
+    # 2. a pdf is normalised by its number of simulated primaries: share the
+    # primaries of the simulation among the runs.
     # the number of simulated primaries of each job is written by remage at
     # the root of its stp file and forwarded by the evt tier
     n_primaries = sum(
@@ -169,6 +149,8 @@ def main() -> None:
         "... %s simulated events shared among the runs: %s", n_primaries, primaries
     )
 
+    # 3. a pdf file per run (only with --run-dir) allows comparing with the
+    # data of single runs; their sum is the pdf of the simulation
     runwise = args.run_dir is not None
     if runwise:
         run_dir = Path(args.run_dir)
@@ -180,18 +162,19 @@ def main() -> None:
         ).name
         return run_dir / name
 
-    def write(f: str | Path, output: Struct, nr_sim_events: int) -> None:
-        lh5.write(output, "pdf", f, wo_mode="w")
-        lh5.write(Scalar(nr_sim_events), "nr_sim_events", f, wo_mode="append")
-
-    # without HPGe data (skip_hit) there is nothing to histogram
+    # without HPGe data (skip_hit) there is nothing to histogram: the files
+    # hold only the number of primaries
     if tier_evt_settings.skip_hit:
         if runwise:
             for runid in runlist:
-                write(run_file(runid), Struct(), primaries[runid])
+                write_pdf_file(
+                    run_file(runid), Struct(), nr_sim_events=primaries[runid]
+                )
         else:
-            write(args.pdf_file, Struct(), n_primaries)
+            write_pdf_file(args.pdf_file, Struct(), nr_sim_events=n_primaries)
     else:
+        # 4. the events are split into categories (LAr veto, A/E, FCCD) and
+        # detector groups, one histogram each: set up the cuts that define them
         has_spms_coinc = not tier_evt_settings.skip_opt
         model = aoe_model(tier_hit_settings)
         fccd_thr = tier_pdf_settings.fccd_tag_energy_thr_kev
@@ -207,63 +190,30 @@ def main() -> None:
         group_uids = group_detectors(
             tier_pdf_settings.detector_groups, name_to_uid, args.hpge_detectors
         )
+        levels = category_levels(has_spms_coinc, model, fccd_thr)
+        # the thresholds of the cuts, as arguments of fill_evt_histograms
+        selection = {
+            "energy_thr_kev": tier_evt_settings.geds_energy_thr_kev,
+            "aoe_model": model,
+        }
+        if has_spms_coinc:
+            selection["lar_veto"] = (
+                tier_evt_settings.lar_veto_multiplicity_thr,
+                tier_evt_settings.lar_veto_energy_sum_pe_thr,
+            )
         if fccd_thr is not None:
-            sorted_uids, fccd_mm = fccd_by_uid(
-                config.metadata,
-                name_to_uid,
-                tier_hit_settings.surface_depth_in_mm,
+            selection["fccd"] = (
+                fccd_thr,
+                *fccd_by_uid(
+                    config.metadata, name_to_uid, tier_hit_settings.surface_depth_in_mm
+                ),
             )
 
-        levels = category_levels(has_spms_coinc, model, fccd_thr)
-        thr = tier_evt_settings.geds_energy_thr_kev
+        # read only the columns the cuts need: the others are large
+        fields = evt_fields(has_spms_coinc, model, fccd_thr is not None)
 
-        def fill(data: ak.Array, histograms: dict, mul2_hist) -> None:
-            is_hit = is_hpge_hit_above_thr(data, thr)
-            energy_m2 = data.geds.energy[is_hit][
-                has_hpge_multiplicity(data, 2, None, thr)
-            ]
-            mul2_hist.fill(ak.min(energy_m2, axis=-1), ak.max(energy_m2, axis=-1))
-
-            # multiplicity-1 events have exactly one hit above threshold
-            evt_m1 = data[has_hpge_multiplicity(data, 1, None, thr)]
-            hit = one_hit(evt_m1, thr)
-            energy = ak.to_numpy(hit.energy)
-            uid = ak.to_numpy(hit.rawid)
-
-            # event masks of the categories of all levels
-            in_category = {}
-            if has_spms_coinc:
-                in_category |= lar_categories(
-                    is_spms_coincident(
-                        evt_m1,
-                        tier_evt_settings.lar_veto_multiplicity_thr,
-                        tier_evt_settings.lar_veto_energy_sum_pe_thr,
-                    )
-                )
-            if model is not None:
-                in_category |= aoe_categories(*aoe_flags(evt_m1, model, thr))
-            if fccd_thr is not None:
-                fccd_of_hit = fccd_mm[np.searchsorted(sorted_uids, uid)]
-                in_category |= fccd_categories(evt_m1, fccd_of_hit, fccd_thr, thr)
-
-            fill_histograms(histograms, energy, uid, in_category, group_uids)
-
-        # read only the fields used here: the SiPM table and the surface steps
-        # are large
-        fields = [
-            "trigger/period",
-            "trigger/run",
-            "geds/energy",
-            "geds/rawid",
-            "geds/quality/is_good_channel",
-        ]
-        if has_spms_coinc:
-            fields += ["spms/multiplicity", "spms/energy_sum"]
-        if model is not None:
-            fields += ["geds/psd/is_good", f"geds/psd/{model}"]
-        if fccd_thr is not None:
-            fields += ["geds/surface/edep", "geds/surface/distance_to_nplus"]
-
+        # 5a. without files per run, the events need no splitting: fill one set
+        # of histograms with all of them
         if not runwise:
             histograms, mul2_hist = new_histograms(levels, group_uids)
             for job in sorted(evt_files):
@@ -285,15 +235,19 @@ def main() -> None:
                                 "not in the partition file"
                             )
                             raise RuntimeError(msg)
-                    fill(data, histograms, mul2_hist)
+                    fill_evt_histograms(
+                        histograms, mul2_hist, data, group_uids, **selection
+                    )
             log.info("... writing %s", args.pdf_file)
-            write(
+            write_pdf_file(
                 args.pdf_file,
                 format_pdf_struct(histograms, levels, mul2_hist),
-                n_primaries,
+                nr_sim_events=n_primaries,
             )
             return
 
+        # 5b. with files per run, fill one set of histograms per run and write
+        # it as soon as the run is complete, to keep few runs in memory
         open_runs = {}
         written = set()
 
@@ -301,10 +255,10 @@ def main() -> None:
             for runid in done:
                 log.info("... writing %s", run_file(runid))
                 histograms, mul2_hist = open_runs.pop(runid)
-                write(
+                write_pdf_file(
                     run_file(runid),
                     format_pdf_struct(histograms, levels, mul2_hist),
-                    primaries[runid],
+                    nr_sim_events=primaries[runid],
                 )
                 written.add(runid)
 
@@ -344,7 +298,9 @@ def main() -> None:
                 for runid in sorted(runids):
                     if runid not in open_runs:
                         open_runs[runid] = new_histograms(levels, group_uids)
-                    fill(data[runids[runid]], *open_runs[runid])
+                    fill_evt_histograms(
+                        *open_runs[runid], data[runids[runid]], group_uids, **selection
+                    )
                     if runid < last and last_job[runid] == job:
                         flush([runid])
 
@@ -355,12 +311,13 @@ def main() -> None:
             histograms, mul2_hist = open_runs.pop(runid, None) or new_histograms(
                 levels, group_uids
             )
-            write(
+            write_pdf_file(
                 run_file(runid),
                 format_pdf_struct(histograms, levels, mul2_hist),
-                primaries[runid],
+                nr_sim_events=primaries[runid],
             )
 
+    # 6. the pdf of the simulation is the sum of the pdfs of its runs
     if runwise:
         log.info("... summing the runs into %s", args.pdf_file)
         merge_pdf_files([run_file(r) for r in runlist], args.pdf_file)

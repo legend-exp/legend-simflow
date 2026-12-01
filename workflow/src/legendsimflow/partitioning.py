@@ -15,8 +15,13 @@
 from __future__ import annotations
 
 import math
+import re
 from collections import Counter
 from collections.abc import Iterable, Mapping
+from pathlib import Path
+
+from .exceptions import SimflowConfigError
+from .metadata import parse_runid
 
 
 def partition_simstat(
@@ -156,3 +161,47 @@ def primaries_per_run(
     for run in by_remainder[:n_left]:
         shares[run] += 1
     return shares
+
+
+def runid_by_period_and_run(runlist: Iterable[str]) -> dict[tuple[int, int], str]:
+    """Map the (period, run) numbers of the runs in `runlist` to their run ID.
+
+    The `evt` tier stores only the period and run of each event, so two runs
+    that differ only by the data type cannot be told apart: this is an error.
+    """
+    runid_of = {}
+    for runid in runlist:
+        key = parse_runid(runid)[1:3]
+        if key in runid_of:
+            msg = (
+                f"{runid_of[key]} and {runid} differ only by the data type, "
+                "their events cannot be told apart in the evt tier"
+            )
+            raise SimflowConfigError(msg)
+        runid_of[key] = runid
+    return runid_of
+
+
+def evt_files_by_job(
+    evt_files: Iterable[str | Path], partitions: Mapping[str, Mapping]
+) -> dict[str, str]:
+    """Map the jobs of a simulation (``job_<number>``) to their `evt` tier file.
+
+    The job is read from the file name. The files must be those of the jobs
+    in `partitions`, the partition file of the simulation (see
+    :func:`partition_simstat`), one each.
+    """
+    by_job = {}
+    for f in evt_files:
+        m = re.search(r"job_\d+", Path(f).name)
+        if m is None or m.group() in by_job:
+            msg = f"{f} has no job number or the same as another evt file"
+            raise RuntimeError(msg)
+        by_job[m.group()] = str(f)
+    if set(by_job) != set(partitions):
+        msg = (
+            f"the evt files are of jobs {sorted(by_job)}, "
+            f"the partition file of jobs {sorted(partitions)}"
+        )
+        raise RuntimeError(msg)
+    return by_job

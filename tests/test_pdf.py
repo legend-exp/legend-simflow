@@ -1,13 +1,15 @@
 from __future__ import annotations
 
+import awkward as ak
 import hist
 import lh5
 import numpy as np
 import pytest
-from lgdo import Scalar
+from lgdo import Scalar, Struct
 
 from legendsimflow.pdf import (
     build_pdf_grid,
+    fill_evt_histograms,
     fill_histograms,
     format_pdf_struct,
     group_detectors,
@@ -15,7 +17,9 @@ from legendsimflow.pdf import (
     new_histograms,
     read_pdf,
     validate_grid,
+    write_pdf_file,
 )
+from legendsimflow.selections import category_levels
 
 
 def _pdf(pars):
@@ -159,6 +163,53 @@ def test_fill_histograms_single_detectors():
         assert per_group["V05"] == per_group["m5"]
         assert per_group["V04"].sum() > 0
         assert per_group["V06"].sum() == 0
+
+
+def test_fill_evt_histograms():
+    # events: 1000 keV in detector 1 with LAr light, 2000 keV in detector 2,
+    # a multiplicity-2 event (300 and 700 keV), a hit below threshold
+    evt = ak.Array(
+        {
+            "geds": {
+                "energy": [[1000.0], [2000.0], [700.0, 300.0], [10.0]],
+                "rawid": [[1], [2], [1, 2], [1]],
+                "quality": {"is_good_channel": [[True], [True], [True, True], [True]]},
+            },
+            "spms": {"multiplicity": [4, 0, 0, 0], "energy_sum": [10.0, 0, 0, 0]},
+        }
+    )
+    groups = {"all": np.array([1, 2]), "det2": np.array([2])}
+    levels = category_levels(True, None, None)
+    histograms, mul2_hist = new_histograms(levels, groups)
+    fill_evt_histograms(
+        histograms,
+        mul2_hist,
+        evt,
+        groups,
+        energy_thr_kev=25,
+        aoe_model=None,
+        lar_veto=(4, 4),
+    )
+
+    assert histograms["is_spms_coincident",]["all"][1000j] == 1
+    assert histograms["is_spms_coincident",]["all"].sum() == 1
+    assert histograms["not_spms_coincident",]["all"][2000j] == 1
+    assert histograms["not_spms_coincident",]["det2"][2000j] == 1
+    assert histograms["is_spms_coincident",]["det2"].sum() == 0
+    assert mul2_hist[300j, 700j] == 1
+    assert mul2_hist.sum() == 1
+
+
+def test_write_pdf_file(tmp_path):
+    f = tmp_path / "pdf.lh5"
+    write_pdf_file(f, Struct(), nr_sim_events=10)
+    assert sorted(lh5.ls(f)) == ["nr_sim_events", "pdf"]
+    assert lh5.read("nr_sim_events", f).value == 10
+
+    f = tmp_path / "data.lh5"
+    write_pdf_file(f, Struct(), livetime_in_s=3.5)
+    assert sorted(lh5.ls(f)) == ["livetime_in_s", "pdf"]
+    assert lh5.read("livetime_in_s", f).value == 3.5
 
 
 def test_format_pdf_struct():

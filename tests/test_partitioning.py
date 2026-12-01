@@ -2,7 +2,13 @@ from __future__ import annotations
 
 import pytest
 
-from legendsimflow.partitioning import partition_simstat, primaries_per_run
+from legendsimflow.exceptions import SimflowConfigError
+from legendsimflow.partitioning import (
+    evt_files_by_job,
+    partition_simstat,
+    primaries_per_run,
+    runid_by_period_and_run,
+)
 
 
 def test_partition_simstat_expected_dict():
@@ -65,3 +71,28 @@ def test_primaries_per_run():
     assert primaries_per_run({"r1": 1.0, "r2": 2.0}, 0) == {"r1": 0, "r2": 0}
     with pytest.raises(ValueError, match="zero"):
         primaries_per_run({"r1": 0.0}, 10)
+
+
+def test_runid_by_period_and_run():
+    runlist = ["l200-p03-r000-phy", "l200-p04-r001-phy"]
+    assert runid_by_period_and_run(runlist) == {
+        (3, 0): "l200-p03-r000-phy",
+        (4, 1): "l200-p04-r001-phy",
+    }
+    with pytest.raises(SimflowConfigError, match="differ only by the data type"):
+        runid_by_period_and_run(["l200-p03-r000-phy", "l200-p03-r000-ssc"])
+
+
+def test_evt_files_by_job():
+    partitions = {"job_0000": {}, "job_0001": {}}
+    files = ["dir/x-job_0001-tier_evt.lh5", "dir/x-job_0000-tier_evt.lh5"]
+    assert evt_files_by_job(files, partitions) == {
+        "job_0001": files[0],
+        "job_0000": files[1],
+    }
+    with pytest.raises(RuntimeError, match="no job number or the same"):
+        evt_files_by_job(["dir/x-tier_evt.lh5"], partitions)
+    with pytest.raises(RuntimeError, match="no job number or the same"):
+        evt_files_by_job([files[0], "other/y-job_0001-tier_evt.lh5"], partitions)
+    with pytest.raises(RuntimeError, match="the partition file of jobs"):
+        evt_files_by_job(files[:1], partitions)

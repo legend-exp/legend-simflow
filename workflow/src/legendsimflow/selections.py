@@ -223,6 +223,56 @@ def category_levels(
     return levels
 
 
+def evt_fields(
+    has_spms_coinc: bool,
+    aoe_model: str | None,
+    has_fccd_tag: bool = False,
+    data: bool = False,
+) -> list[str]:
+    """Return the fields of the `evt` table that the selections of the `pdf` tier read.
+
+    Reading only these skips the large SiPM and surface-step columns.
+
+    Parameters
+    ----------
+    has_spms_coinc
+        whether the LAr veto is applied.
+    aoe_model
+        the A/E model, see :func:`aoe_model`.
+    has_fccd_tag
+        whether the events are split by the energy in the FCCD layer.
+    data
+        `True` for the LEGEND-200 data: adds the fields of
+        :func:`is_clean_event` and uses the PSD field names of the data.
+    """
+    fields = [
+        "trigger/period",
+        "trigger/run",
+        "geds/energy",
+        "geds/rawid",
+        "geds/quality/is_good_channel",
+    ]
+    if data:
+        fields += [
+            "trigger/is_forced",
+            "coincident/puls",
+            "coincident/muon",
+            "coincident/muon_offline",
+            "geds/quality/is_bb_like",
+        ]
+    if has_spms_coinc:
+        fields += ["spms/multiplicity", "spms/energy_sum"]
+    if aoe_model is not None and data:
+        fields += ["geds/psd/low_aoe/is_good", "geds/psd/low_aoe/is_single_site"]
+        if aoe_model == "pulse_lib":
+            fields.append("geds/psd/high_aoe/is_bulk")
+    elif aoe_model is not None:
+        fields += ["geds/psd/is_good", f"geds/psd/{aoe_model}"]
+    if has_fccd_tag:
+        fields += ["geds/surface/edep", "geds/surface/distance_to_nplus"]
+    return fields
+
+
 def is_spms_coincident(
     evt: ak.Array, multiplicity_thr: int = 4, energy_sum_thr_pe: float = 4
 ) -> np.ndarray:
