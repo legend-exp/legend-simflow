@@ -248,9 +248,8 @@ issued and nothing is built.
 
 `build_runwise_pdfs` (default `true`)
 
-: keep one file per run, for the simulations and the data, next to their sum.
-With `false`, the files of the simulations are not written and those of the data
-are deleted after the sum.
+: write one file per run of each simulation, next to their sum. With `false`,
+only the sum is written. The data always have one file per run.
 
 `build_hpge_detector_pdfs` (default `false`)
 
@@ -262,11 +261,9 @@ run has empty histograms in that run.
 :::{warning}
 
 With both `build_runwise_pdfs` and `build_hpge_detector_pdfs` set to `true`, the
-`pdf` tier becomes very large. Each file holds one energy histogram of 6000 bins
-per detector and category: with about 100 HPGe detectors and up to 16
-categories, up to 75 MB before compression. There is one such file per
-simulation and per run, so a production with hundreds of runs and simulations
-writes terabytes. Set `build_runwise_pdfs: false` with
-`build_hpge_detector_pdfs: true`, unless the files of single runs are needed.
+`pdf` tier becomes very large: there is one histogram per detector and category
+in every file, and one file per simulation and per run. Set
+`build_runwise_pdfs: false` with `build_hpge_detector_pdfs: true`, unless the
+files of single runs are needed.
 
 :::

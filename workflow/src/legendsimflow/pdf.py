@@ -163,7 +163,7 @@ def validate_grid(grid: Struct) -> None:
 def group_detectors(
     groups: Mapping[str, str] | None,
     detectors: Mapping[str, int],
-    single_detectors: Iterable[str] = (),
+    single_detectors: Sequence[str] = (),
 ) -> dict[str, np.ndarray]:
     """Return the IDs of the detectors in each group, plus the implicit ``all`` group.
 
@@ -187,7 +187,6 @@ def group_detectors(
         )
     groups["all"] = ".*"
 
-    single_detectors = list(single_detectors)
     if clash := sorted(set(groups) & set(single_detectors)):
         msg = f"detector groups {clash} have the name of a detector"
         raise ValueError(msg)
@@ -259,19 +258,22 @@ def fill_histograms(
     in_group = {
         g: np.isin(detector, ids) for g, ids in group_ids.items() if len(ids) > 1
     }
+    order = np.argsort(detector, kind="stable")
+    energy_sorted = energy[order]
+    detector_sorted = detector[order]
+    events_of = {
+        g: slice(*np.searchsorted(detector_sorted, [i, i + 1]))
+        for g, i in single.items()
+    }
     for combo, per_group in histograms.items():
         sel = np.ones(len(energy), dtype=bool)
         for c in combo:
             sel &= in_category[c]
         for g, mask in in_group.items():
             per_group[g].fill(energy[sel & mask])
-        if single:
-            order = np.argsort(detector[sel], kind="stable")
-            det_sorted = detector[sel][order]
-            energy_sorted = energy[sel][order]
-            for g, i in single.items():
-                lo, hi = np.searchsorted(det_sorted, [i, i + 1])
-                per_group[g].fill(energy_sorted[lo:hi])
+        sel_sorted = sel[order]
+        for g, events in events_of.items():
+            per_group[g].fill(energy_sorted[events][sel_sorted[events]])
 
 
 def fill_evt_histograms(

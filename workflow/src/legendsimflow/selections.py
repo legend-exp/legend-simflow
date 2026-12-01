@@ -262,12 +262,13 @@ def evt_fields(
         ]
     if has_spms_coinc:
         fields += ["spms/multiplicity", "spms/energy_sum"]
-    if aoe_model is not None and data:
-        fields += ["geds/psd/low_aoe/is_good", "geds/psd/low_aoe/is_single_site"]
-        if aoe_model == "pulse_lib":
-            fields.append("geds/psd/high_aoe/is_bulk")
-    elif aoe_model is not None:
-        fields += ["geds/psd/is_good", f"geds/psd/{aoe_model}"]
+    if aoe_model is not None:
+        if not data:
+            fields += ["geds/psd/is_good", f"geds/psd/{aoe_model}"]
+        else:
+            fields += ["geds/psd/low_aoe/is_good", "geds/psd/low_aoe/is_single_site"]
+            if aoe_model == "pulse_lib":
+                fields.append("geds/psd/high_aoe/is_bulk")
     if has_fccd_tag:
         fields += ["geds/surface/edep", "geds/surface/distance_to_nplus"]
     return fields

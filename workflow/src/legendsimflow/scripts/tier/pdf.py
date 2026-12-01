@@ -40,7 +40,6 @@ from legendsimflow.pdf import (
     fill_evt_histograms,
     format_pdf_struct,
     group_detectors,
-    merge_pdf_files,
     new_histograms,
     write_pdf_file,
 )
@@ -170,157 +169,135 @@ def main() -> None:
                 write_pdf_file(
                     run_file(runid), Struct(), nr_sim_events=primaries[runid]
                 )
-        else:
-            write_pdf_file(args.pdf_file, Struct(), nr_sim_events=n_primaries)
-    else:
-        # 4. the events are split into categories (LAr veto, A/E, FCCD) and
-        # detector groups, one histogram each: set up the cuts that define them
-        has_spms_coinc = not tier_evt_settings.skip_opt
-        model = aoe_model(tier_hit_settings)
-        fccd_thr = tier_pdf_settings.fccd_tag_energy_thr_kev
-        if fccd_thr is not None and not tier_hit_settings.store_surface_steps:
-            msg = (
-                "fccd_tag_energy_thr_kev needs the steps near the n+ surface, "
-                "run the hit tier with store_surface_steps"
-            )
-            raise ValueError(msg)
+        write_pdf_file(args.pdf_file, Struct(), nr_sim_events=n_primaries)
+        return
 
-        # name to UID map written at evt-tier build time
-        name_to_uid = utils.union_detector_uids(list(evt_files.values()))
-        group_uids = group_detectors(
-            tier_pdf_settings.detector_groups, name_to_uid, args.hpge_detectors
+    # 4. the events are split into categories (LAr veto, A/E, FCCD) and
+    # detector groups, one histogram each: set up the cuts that define them
+    has_spms_coinc = not tier_evt_settings.skip_opt
+    model = aoe_model(tier_hit_settings)
+    fccd_thr = tier_pdf_settings.fccd_tag_energy_thr_kev
+    if fccd_thr is not None and not tier_hit_settings.store_surface_steps:
+        msg = (
+            "fccd_tag_energy_thr_kev needs the steps near the n+ surface, "
+            "run the hit tier with store_surface_steps"
         )
-        levels = category_levels(has_spms_coinc, model, fccd_thr)
-        # the thresholds of the cuts, as arguments of fill_evt_histograms
-        selection = {
-            "energy_thr_kev": tier_evt_settings.geds_energy_thr_kev,
-            "aoe_model": model,
-        }
-        if has_spms_coinc:
-            selection["lar_veto"] = (
-                tier_evt_settings.lar_veto_multiplicity_thr,
-                tier_evt_settings.lar_veto_energy_sum_pe_thr,
-            )
-        if fccd_thr is not None:
-            selection["fccd"] = (
-                fccd_thr,
-                *fccd_by_uid(
-                    config.metadata, name_to_uid, tier_hit_settings.surface_depth_in_mm
-                ),
-            )
+        raise ValueError(msg)
 
-        # read only the columns the cuts need: the others are large
-        fields = evt_fields(has_spms_coinc, model, fccd_thr is not None)
+    # name to UID map written at evt-tier build time
+    name_to_uid = utils.union_detector_uids(list(evt_files.values()))
+    group_uids = group_detectors(
+        tier_pdf_settings.detector_groups, name_to_uid, args.hpge_detectors
+    )
+    levels = category_levels(has_spms_coinc, model, fccd_thr)
+    # the thresholds of the cuts, as arguments of fill_evt_histograms
+    selection = {
+        "energy_thr_kev": tier_evt_settings.geds_energy_thr_kev,
+        "aoe_model": model,
+    }
+    if has_spms_coinc:
+        selection["lar_veto"] = (
+            tier_evt_settings.lar_veto_multiplicity_thr,
+            tier_evt_settings.lar_veto_energy_sum_pe_thr,
+        )
+    if fccd_thr is not None:
+        selection["fccd"] = (
+            fccd_thr,
+            *fccd_by_uid(
+                config.metadata, name_to_uid, tier_hit_settings.surface_depth_in_mm
+            ),
+        )
 
-        # 5a. without files per run, the events need no splitting: fill one set
-        # of histograms with all of them
-        if not runwise:
-            histograms, mul2_hist = new_histograms(levels, group_uids)
-            for job in sorted(evt_files):
-                log.info("... reading %s", evt_files[job])
-                for chunk in lh5.LH5Iterator(
-                    evt_files[job],
-                    "evt",
-                    field_mask=fields,
-                    buffer_len=tier_pdf_settings.buffer_len,
-                ):
-                    data = chunk.view_as("ak")
-                    data = data[~np.isnan(data.trigger.run)]
-                    period = ak.to_numpy(data.trigger.period).astype(int)
-                    run = ak.to_numpy(data.trigger.run).astype(int)
-                    for p, r in set(zip(period, run, strict=True)):
-                        if runid_of.get((p, r)) not in partitions[job]:
-                            msg = (
-                                f"{evt_files[job]} has events of period {p} run {r}, "
-                                "not in the partition file"
-                            )
-                            raise RuntimeError(msg)
-                    fill_evt_histograms(
-                        histograms, mul2_hist, data, group_uids, **selection
-                    )
-            log.info("... writing %s", args.pdf_file)
-            write_pdf_file(
-                args.pdf_file,
-                format_pdf_struct(histograms, levels, mul2_hist),
-                nr_sim_events=n_primaries,
-            )
-            return
+    # read only the columns the cuts need: the others are large
+    fields = evt_fields(has_spms_coinc, model, fccd_thr is not None)
 
-        # 5b. with files per run, fill one set of histograms per run and write
-        # it as soon as the run is complete, to keep few runs in memory
-        open_runs = {}
-        written = set()
+    # 5. with files per run, fill one set of histograms per run. When a run is
+    # complete, write its file and add it to the sum, to keep few runs in
+    # memory. Without, all runs fill the histograms of the sum directly
+    open_runs = {}
+    done = set()
+    sum_histograms, sum_mul2_hist = new_histograms(levels, group_uids)
 
-        def flush(done: Iterable[str]) -> None:
-            for runid in done:
-                log.info("... writing %s", run_file(runid))
-                histograms, mul2_hist = open_runs.pop(runid)
-                write_pdf_file(
-                    run_file(runid),
-                    format_pdf_struct(histograms, levels, mul2_hist),
-                    nr_sim_events=primaries[runid],
-                )
-                written.add(runid)
-
-        # the evt tier writes the events of each job run by run, in the order
-        # of the runs, and a run spans consecutive jobs. A run is complete when
-        # a later run starts in its last job, so only the histograms of a few
-        # runs are in memory at a time
-        for job in sorted(evt_files):
-            log.info("... reading %s", evt_files[job])
-            for chunk in lh5.LH5Iterator(
-                evt_files[job],
-                "evt",
-                field_mask=fields,
-                buffer_len=tier_pdf_settings.buffer_len,
-            ):
-                data = chunk.view_as("ak")
-                # the evt tier takes the period and run from the hit tier: they
-                # are NaN for events without HPGe hits, which fill no histogram
-                data = data[~np.isnan(data.trigger.run)]
-                period = ak.to_numpy(data.trigger.period).astype(int)
-                run = ak.to_numpy(data.trigger.run).astype(int)
-                runids = {}
-                for p, r in set(zip(period, run, strict=True)):
-                    runid = runid_of.get((p, r))
-                    if runid not in partitions[job] or runid in written:
-                        msg = (
-                            f"{evt_files[job]} has events of period {p} run {r}, "
-                            "not in the partition file or not in the order of the runs"
-                        )
-                        raise RuntimeError(msg)
-                    runids[runid] = (period == p) & (run == r)
-
-                if not runids:
-                    continue
-                last = max(runids)
-                flush([r for r in open_runs if r < min(runids) and last_job[r] == job])
-                for runid in sorted(runids):
-                    if runid not in open_runs:
-                        open_runs[runid] = new_histograms(levels, group_uids)
-                    fill_evt_histograms(
-                        *open_runs[runid], data[runids[runid]], group_uids, **selection
-                    )
-                    if runid < last and last_job[runid] == job:
-                        flush([runid])
-
-            flush([r for r in open_runs if last_job[r] == job])
-
-        # runs without events get empty histograms
-        for runid in sorted(set(runlist) - written):
-            histograms, mul2_hist = open_runs.pop(runid, None) or new_histograms(
-                levels, group_uids
-            )
+    def close(runids: Iterable[str]) -> None:
+        nonlocal sum_mul2_hist
+        for runid in runids:
+            done.add(runid)
+            run_histograms = open_runs.pop(runid, None)
+            if not runwise:
+                continue
+            # a run without events gets empty histograms
+            histograms, mul2_hist = run_histograms or new_histograms(levels, group_uids)
+            log.info("... writing %s", run_file(runid))
             write_pdf_file(
                 run_file(runid),
                 format_pdf_struct(histograms, levels, mul2_hist),
                 nr_sim_events=primaries[runid],
             )
+            for combo, per_group in histograms.items():
+                for group, h in per_group.items():
+                    sum_histograms[combo][group] += h
+            sum_mul2_hist += mul2_hist
+
+    # the evt tier writes the events of each job run by run, in the order
+    # of the runs, and a run spans consecutive jobs. A run is complete when
+    # a later run starts in its last job
+    for job in sorted(evt_files):
+        log.info("... reading %s", evt_files[job])
+        for chunk in lh5.LH5Iterator(
+            evt_files[job],
+            "evt",
+            field_mask=fields,
+            buffer_len=tier_pdf_settings.buffer_len,
+        ):
+            data = chunk.view_as("ak")
+            # the evt tier takes the period and run from the hit tier: they
+            # are NaN for events without HPGe hits, which fill no histogram
+            data = data[~np.isnan(data.trigger.run)]
+            period = ak.to_numpy(data.trigger.period).astype(int)
+            run = ak.to_numpy(data.trigger.run).astype(int)
+            runids = {}
+            for p, r in set(zip(period, run, strict=True)):
+                runid = runid_of.get((p, r))
+                if runid not in partitions[job] or runid in done:
+                    msg = (
+                        f"{evt_files[job]} has events of period {p} run {r}, "
+                        "not in the partition file or not in the order of the runs"
+                    )
+                    raise RuntimeError(msg)
+                runids[runid] = (period == p) & (run == r)
+
+            if not runids:
+                continue
+            # a later run has started: the earlier ones ending in this job are
+            # complete. Close them before the next histograms are made (the 2D
+            # multiplicity-2 histogram alone is 288 MB)
+            last = max(runids)
+            close([r for r in open_runs if r < min(runids) and last_job[r] == job])
+            for runid in sorted(runids):
+                if runid not in open_runs:
+                    open_runs[runid] = (
+                        new_histograms(levels, group_uids)
+                        if runwise
+                        else (sum_histograms, sum_mul2_hist)
+                    )
+                fill_evt_histograms(
+                    *open_runs[runid], data[runids[runid]], group_uids, **selection
+                )
+                if runid < last and last_job[runid] == job:
+                    close([runid])
+
+        close([r for r in open_runs if last_job[r] == job])
+
+    # the runs without events
+    close(sorted(set(runlist) - done))
 
     # 6. the pdf of the simulation is the sum of the pdfs of its runs
-    if runwise:
-        log.info("... summing the runs into %s", args.pdf_file)
-        merge_pdf_files([run_file(r) for r in runlist], args.pdf_file)
+    log.info("... writing %s", args.pdf_file)
+    write_pdf_file(
+        args.pdf_file,
+        format_pdf_struct(sum_histograms, levels, sum_mul2_hist),
+        nr_sim_events=n_primaries,
+    )
 
 
 if __name__ == "__main__":

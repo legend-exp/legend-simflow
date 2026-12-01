@@ -69,14 +69,14 @@ rule build_tier_pdf:
     Reads the `evt` tier events of the simulation, once and in the order of the
     jobs, and bins the events of each run (see the `make_simstat_partition_file`
     rule) into histograms (the PDFs), with the event selection of
-    {mod}`legendsimflow.selections`. The file of a run is written as soon as all its
-    events are read. The simulated primaries are shared among the runs in proportion to their
-    livetime, with {func}`legendsimflow.partitioning.primaries_per_run`. The files of the runs
-    are then summed with {func}`legendsimflow.pdf.merge_pdf_files`. Without the
-    `build_runwise_pdfs` setting of the `pdf` tier, only the sum is written.
-    With the `build_hpge_detector_pdfs` setting, each HPGe detector ON in at
-    least one run of the Simflow (from the `cache_modelable_hpges` checkpoint)
-    is a detector group of its own.
+    {mod}`legendsimflow.selections`. The simulated primaries are shared among the
+    runs in proportion to their livetime, with
+    {func}`legendsimflow.partitioning.primaries_per_run`. The file of a run is
+    written as soon as all its events are read; the file of the simulation is
+    the sum of the runs. Without the `build_runwise_pdfs` setting of the `pdf`
+    tier, only the sum is written. With the `build_hpge_detector_pdfs` setting,
+    each HPGe detector ON in at least one run of the Simflow (from the
+    `cache_modelable_hpges` checkpoint) is a detector group of its own.
 
     Uses wildcard `simid`.
     """
@@ -116,8 +116,7 @@ rule build_pdf_from_l200data:
     run in place of the number of simulated events. The A/E of the detectors
     that the simulation does not model is invalid, as in the simulation.
     `merge_l200data_pdfs` sums the runs. Only with `paths.l200data` and the
-    `build_l200data_pdfs` setting of the `pdf` tier. Without the
-    `build_runwise_pdfs` setting, the file is deleted after the sum. The
+    `build_l200data_pdfs` setting of the `pdf` tier. The
     detector groups are those of `build_tier_pdf`.
 
     Uses wildcard `runid`.
@@ -139,11 +138,7 @@ rule build_pdf_from_l200data:
         ),
         detector_groups=_pdf_settings.detector_groups,
     output:
-        (
-            patterns.output_l200data_pdf_filename(config)
-            if _pdf_settings.build_runwise_pdfs
-            else temp(patterns.output_l200data_pdf_filename(config))
-        ),
+        patterns.output_l200data_pdf_filename(config),
     log:
         patterns.log_l200data_pdf_filename(config),
     script:
