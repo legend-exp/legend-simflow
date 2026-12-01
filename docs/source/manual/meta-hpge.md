@@ -148,7 +148,10 @@ default_impurity_curve:
 
 `tuned_on_data` is used when the impurity profiles are tuned on data
 (`tune_hpge_impurities_on_data` or a tuned impurity model, see
-[](impurity-tuning.md)). `depletion_voltage_only` is used otherwise.
+[](impurity-tuning.md)). `depletion_voltage_only` is used otherwise. Set either
+entry to `null` to leave the detectors without a crystal impurity profile out of
+the model in that case only. For example, `depletion_voltage_only: null` uses
+the default only when the impurities are tuned on data.
 
 The `model` and `parameters` follow the `impurity_curve` of the crystal
 metadata. Impurity densities are in units of 10⁹ cm⁻³ and lengths in mm. The

@@ -42,19 +42,10 @@ _ssd_scan_grid_size = _impurity_settings.ssd.grid_size_in_mm
 if _ssd_scan_grid_size is None:
     _ssd_scan_grid_size = _ssd.grid_size_in_mm
 
-# impurity curve for HPGes without one in the crystal metadata. Linear when the
-# impurities are tuned on data (the tuning sets the gradient), constant when
-# only the depletion voltage is known
-_modeling_settings = get_par_settings(config, "modeling")
+# impurity curve for HPGes without one in the crystal metadata
+_default_curve = aggregate.default_impurity_curve(config)
 _default_impurity_opt = ""
-if _modeling_settings.use_default_impurity_curve:
-    _default_curve = _modeling_settings.default_impurity_curve[
-        (
-            "tuned_on_data"
-            if _tune_impurity or _impurity_model
-            else "depletion_voltage_only"
-        )
-    ]
+if _default_curve is not None:
     _default_impurity_opt = "--default-impurity-curve " + " ".join(
         [_default_curve.model]
         + [f"{k}={v}" for k, v in _default_curve.parameters.items()]

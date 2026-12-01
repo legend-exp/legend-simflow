@@ -296,6 +296,19 @@ def test_hpge_without_impurity_curve(fresh_config, monkeypatch, caplog, tmp_path
     assert status["l200-p02-r000-phy"]["V99000A"]["is_modelable"]
     assert msg not in caplog.text
 
+    # a null curve switches the default off for that case only
+    modeling.default_impurity_curve.tuned_on_data = None
+    status = agg.gen_list_of_all_hpges_valid_for_modeling(config)
+    assert not status["l200-p02-r000-phy"]["V99000A"]["is_modelable"]
+
+    del config.paths["hpge_impurity_model"]
+    status = agg.gen_list_of_all_hpges_valid_for_modeling(config)
+    assert status["l200-p02-r000-phy"]["V99000A"]["is_modelable"]
+
+    modeling.default_impurity_curve.depletion_voltage_only = None
+    status = agg.gen_list_of_all_hpges_valid_for_modeling(config)
+    assert not status["l200-p02-r000-phy"]["V99000A"]["is_modelable"]
+
 
 def test_hpge_is_modelable_with_impurity_tuning(config):
     kwargs = {
