@@ -324,14 +324,15 @@ def test_fccd_categories():
 
 
 def test_fccd_by_uid(config, caplog):
-    uids, fccd_mm = fccd_by_uid(
+    uids, fccd_mm, fccd_unc_mm = fccd_by_uid(
         config.metadata, {"V99000A": 5, "B99000A": 2}, surface_depth=3
     )
 
     assert uids.tolist() == [2, 5]
     assert fccd_mm.tolist() == pytest.approx([0.75, 0.75])
+    assert fccd_unc_mm[0].tolist() == [0.1, 0.1]
 
     with caplog.at_level("WARNING"):
-        _, fccd_mm = fccd_by_uid(config.metadata, {"V99000A": 5}, surface_depth=0.5)
+        _, fccd_mm, _ = fccd_by_uid(config.metadata, {"V99000A": 5}, surface_depth=0.5)
     assert fccd_mm.tolist() == [0.5]
     assert "exceeds surface_depth_in_mm" in caplog.text

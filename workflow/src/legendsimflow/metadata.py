@@ -504,8 +504,13 @@ def get_vtx_simconfig(config: SimflowConfig, simid: str) -> AttrsDict:
     return get_simconfig(config, "vtx", vtx_key.pop())
 
 
-def get_sanitized_fccd(metadata: MetadataRepository, det_name: str) -> float:
-    """Return the FCCD value for `det_name`, falling back to 1 mm if the FCCD field is absent.
+def get_sanitized_fccd(
+    metadata: MetadataRepository, det_name: str
+) -> tuple[float, float, float]:
+    """Return the FCCD in mm of `det_name` and its negative and positive uncertainty.
+
+    The FCCD falls back to 1 mm if the FCCD field is absent from the metadata,
+    its uncertainty to 0.2 mm on both sides, each with a warning.
 
     Parameters
     ----------
@@ -513,65 +518,40 @@ def get_sanitized_fccd(metadata: MetadataRepository, det_name: str) -> float:
         LEGEND metadata database.
     det_name
         Detector name.
-
     """
     try:
-        det_meta = metadata.hardware.detectors.germanium.diodes[det_name]
+        characterization = metadata.hardware.detectors.germanium.diodes[
+            det_name
+        ].characterization
     except (FileNotFoundError, KeyError):
         msg = f"{det_name} diode metadata not found, setting FCCD to 1 mm"
         log.warning(msg)
-        return 1.0
+        characterization = None
 
-    has_fccd_meta = validate_dict_schema(
-        det_meta.characterization,
-        {"combined_0vbb_analysis": {"fccd_in_mm": {"value": 0.0}}},
-        greedy=False,
-        verbose=False,
-    )
-
-    if not has_fccd_meta:
-        msg = f"{det_name} metadata does not seem to contain usable FCCD data, setting to 1 mm"
-        log.warning(msg)
-        fccd = 1
-    else:
-        fccd = det_meta.characterization.combined_0vbb_analysis.fccd_in_mm.value
-
-    return fccd
-
-
-def get_sanitized_fccd_uncertainty(
-    metadata: MetadataRepository, det_name: str, default: float = 0.2
-) -> tuple[float, float]:
-    """Return the (negative, positive) FCCD uncertainty in mm of `det_name`.
-
-    Falls back to `default` (mm) for both sides, with a warning, if the
-    uncertainty is missing from the detector metadata.
-    """
-    try:
-        det_meta = metadata.hardware.detectors.germanium.diodes[det_name]
-        has_unc = validate_dict_schema(
-            det_meta.characterization,
-            {
-                "combined_0vbb_analysis": {
-                    "fccd_in_mm": {"uncertainty": {"neg": 0.0, "pos": 0.0}}
-                }
-            },
+    def has(field: dict) -> bool:
+        return characterization is not None and validate_dict_schema(
+            characterization,
+            {"combined_0vbb_analysis": {"fccd_in_mm": field}},
             greedy=False,
             verbose=False,
         )
-    except (FileNotFoundError, KeyError, AttributeError):
-        has_unc = False
 
-    if not has_unc:
-        log.warning(
-            "%s metadata has no usable FCCD uncertainty, setting it to %s mm",
-            det_name,
-            default,
-        )
-        return default, default
+    if has({"value": 0.0}):
+        fccd = characterization.combined_0vbb_analysis.fccd_in_mm.value
+    else:
+        if characterization is not None:
+            msg = f"{det_name} metadata does not seem to contain usable FCCD data, setting to 1 mm"
+            log.warning(msg)
+        fccd = 1
 
-    unc = det_meta.characterization.combined_0vbb_analysis.fccd_in_mm.uncertainty
-    return float(unc.neg), float(unc.pos)
+    if has({"uncertainty": {"neg": 0.0, "pos": 0.0}}):
+        unc = characterization.combined_0vbb_analysis.fccd_in_mm.uncertainty
+        return fccd, float(unc.neg), float(unc.pos)
+
+    log.warning(
+        "%s metadata has no usable FCCD uncertainty, setting it to 0.2 mm", det_name
+    )
+    return fccd, 0.2, 0.2
 
 
 def is_runid(runid: str) -> bool:

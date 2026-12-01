@@ -551,8 +551,8 @@ def fccd_by_uid(
     metadata: Mapping,
     name_to_uid: Mapping[str, int],
     surface_depth: float,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Return the sorted detector UIDs and their FCCD in mm.
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Return the sorted detector UIDs, their FCCD and its uncertainty in mm.
 
     The FCCD is read from the detector metadata with
     :func:`.metadata.get_sanitized_fccd`. It is limited to `surface_depth`,
@@ -573,8 +573,9 @@ def fccd_by_uid(
     names = sorted(name_to_uid, key=name_to_uid.get)
     uids = np.array([name_to_uid[n] for n in names], dtype=np.int64)
     fccd_mm = np.zeros(len(names))
+    fccd_unc_mm = np.zeros((len(names), 2))
     for i, name in enumerate(names):
-        fccd_mm[i] = get_sanitized_fccd(metadata, name)
+        fccd_mm[i], *fccd_unc_mm[i] = get_sanitized_fccd(metadata, name)
         # the steps deeper than surface_depth are not stored
         if fccd_mm[i] > surface_depth:
             log.warning(
@@ -584,4 +585,4 @@ def fccd_by_uid(
                 surface_depth,
             )
             fccd_mm[i] = surface_depth
-    return uids, fccd_mm
+    return uids, fccd_mm, fccd_unc_mm

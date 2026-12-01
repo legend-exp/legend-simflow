@@ -11,6 +11,7 @@ from reboost.math.functions import piecewise_linear_activeness as reference
 from legendsimflow.pdf import (
     build_pdf_grid,
     collected_energy,
+    dead_layer_models,
     fccd_layer_energy,
     fill_evt_histograms,
     fill_histograms,
@@ -320,6 +321,21 @@ def test_fccd_layer_energy():
     steps = flatten_surface_steps(_geds_surface(), np.array([1, 2]))
     energy = fccd_layer_energy(steps, np.array([1.0, 1.0]))
     assert energy.tolist() == [10.0, 5.0, 0.0]
+
+
+def test_dead_layer_models():
+    models = dead_layer_models(
+        {"fccd_sigma": (-2, 2, 2), "dlf": (0, 1, 0.5)},
+        np.array([1.0, 1.0]),
+        # negative and positive uncertainty of each detector
+        np.array([[0.1, 0.2], [0.4, 0.8]]),
+        (0.5, 2.0),
+    )
+    assert len(models) == 9
+    assert models[(0.0, 0.5)].tolist() == [1.0, 1.0]
+    # the FCCD of the second detector is limited to the range
+    assert models[(-2.0, 0.0)].tolist() == pytest.approx([0.8, 0.5])
+    assert models[(2.0, 1.0)].tolist() == pytest.approx([1.4, 2.0])
 
 
 @pytest.mark.parametrize("dlf", [0, 0.5, 1])

@@ -199,7 +199,7 @@ def main() -> None:
     )
 
     if metadata is not None:
-        fccd = mutils.get_sanitized_fccd(metadata, det)
+        fccd, _, _ = mutils.get_sanitized_fccd(metadata, det)
     else:
         msg = (
             f"No metadata found in config file. Using default FCCD of 1.0 mm for {det}."

@@ -255,17 +255,18 @@ def test_encode_usability():
 
 
 def test_fccd(config):
-    assert metadata.get_sanitized_fccd(config.metadata, "B99000A") == 0.75
+    assert metadata.get_sanitized_fccd(config.metadata, "B99000A")[0] == 0.75
 
 
 def test_fccd_uncertainty(config, caplog):
-    assert metadata.get_sanitized_fccd_uncertainty(config.metadata, "B99000A") == (
+    assert metadata.get_sanitized_fccd(config.metadata, "B99000A") == (
+        0.75,
         0.1,
         0.1,
     )
     with caplog.at_level("WARNING"):
-        unc = metadata.get_sanitized_fccd_uncertainty(config.metadata, "V00000X")
-    assert unc == (0.2, 0.2)
+        fccd = metadata.get_sanitized_fccd(config.metadata, "V00000X")
+    assert fccd == (1, 0.2, 0.2)
     assert "no usable FCCD uncertainty" in caplog.text
 
 

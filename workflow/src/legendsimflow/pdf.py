@@ -488,6 +488,183 @@ def fccd_layer_energy(
     )
 
 
+def dead_layer_models(
+    axes: Mapping[str, Sequence[float]],
+    fccd_mm: np.ndarray,
+    fccd_unc_mm: np.ndarray,
+    fccd_range_mm: tuple[float, float],
+) -> dict[tuple[float, float], np.ndarray]:
+    """Return the FCCD in mm of each detector at each point of a grid of dead-layer models.
+
+    The FCCD of a detector is its nominal FCCD plus ``fccd_sigma`` times its
+    positive (for ``fccd_sigma >= 0``) or negative uncertainty, limited to
+    `fccd_range_mm`.
+
+    Parameters
+    ----------
+    axes
+        the ``(first, last, step)`` values of the ``fccd_sigma`` and ``dlf``
+        (dead layer fraction) axes, as for :func:`build_pdf_grid`.
+    fccd_mm
+        nominal FCCD in mm of each detector.
+    fccd_unc_mm
+        negative and positive FCCD uncertainty in mm of each detector, of
+        shape ``(n_detectors, 2)``, see :func:`.selections.fccd_by_uid`.
+    fccd_range_mm
+        smallest and largest FCCD in mm.
+
+    Returns
+    -------
+    the FCCD of each detector, by ``(fccd_sigma, dlf)``.
+    """
+    models = {}
+    for sigma, dlf in itertools.product(
+        grid_axis_values(*axes["fccd_sigma"]), grid_axis_values(*axes["dlf"])
+    ):
+        unc = fccd_unc_mm[:, 1] if sigma >= 0 else fccd_unc_mm[:, 0]
+        models[(float(sigma), float(dlf))] = np.clip(
+            fccd_mm + sigma * unc, *fccd_range_mm
+        )
+    return models
+
+
+def fill_dead_layer_histograms(
+    histograms: Mapping[
+        tuple[float, float], Mapping[tuple[str, ...], Mapping[str, hist.Hist]]
+    ],
+    models: Mapping[tuple[float, float], np.ndarray],
+    evt: ak.Array,
+    group_ids: Mapping[str, np.ndarray],
+    *,
+    uids: np.ndarray,
+    fccd_mm: np.ndarray,
+    dlf: float,
+    energy_thr_kev: float,
+    aoe_model: str | None,
+    lar_veto: tuple[int, float] | None = None,
+    fccd_thr_kev: float | None = None,
+) -> None:
+    """Fill the multiplicity-1 histograms of each dead-layer model with simulated events.
+
+    For each model, the energy of each hit is its nominal (smeared) energy
+    plus the change of its collected energy (see :func:`collected_energy`).
+    The energy threshold, the multiplicity and the FCCD tag are computed again
+    from this energy. The LAr and A/E categories do not change with the model.
+
+    Parameters
+    ----------
+    histograms
+        the energy histograms of :func:`new_histograms` of each model, by
+        ``(fccd_sigma, dlf)``.
+    models
+        the FCCD in mm of each detector for each model, see
+        :func:`dead_layer_models`.
+    evt
+        simulated events of the `evt` tier, with the ``geds.surface`` subtable.
+    group_ids
+        IDs of the detectors of each group, see :func:`group_detectors`.
+    uids
+        sorted detector UIDs, the order of the detectors in `fccd_mm` and
+        `models`.
+    fccd_mm
+        FCCD in mm of each detector in the nominal model, the one `evt` was
+        built with.
+    dlf
+        dead layer fraction of the nominal model.
+    energy_thr_kev
+        hit energy threshold in keV.
+    aoe_model
+        the A/E model, see :func:`.selections.aoe_model`. `None`: no A/E level.
+    lar_veto
+        SiPM multiplicity threshold and photoelectron sum threshold of the LAr
+        veto, see :func:`.selections.is_spms_coincident`. `None`: no LAr level.
+    fccd_thr_kev
+        energy threshold in keV of the FCCD tag. `None`: no FCCD level.
+    """
+
+    def flat(field):
+        return ak.to_numpy(ak.flatten(field))
+
+    # one entry per hit
+    hit_evt = np.repeat(np.arange(len(evt)), ak.to_numpy(ak.num(evt.geds.energy)))
+    energy_nominal = flat(evt.geds.energy)
+    detector = flat(evt.geds.rawid)
+    is_good = flat(evt.geds.quality.is_good_channel)
+
+    in_category = {}
+    if lar_veto is not None:
+        lar = lar_categories(is_spms_coincident(evt, *lar_veto))
+        in_category |= {k: v[hit_evt] for k, v in lar.items()}
+    if aoe_model is not None:
+        psd = evt.geds.psd
+        aoe = psd[aoe_model]
+        in_category |= aoe_categories(
+            flat(psd.is_good & aoe.has_aoe),
+            flat(aoe.is_single_site),
+            flat(aoe.is_high_aoe) if aoe_model == "pulse_lib" else None,
+        )
+
+    steps = flatten_surface_steps(evt.geds, uids)
+    collected_nominal = collected_energy(steps, fccd_mm, dlf)
+    for point, model_fccd_mm in models.items():
+        energy = energy_nominal + (
+            collected_energy(steps, model_fccd_mm, point[1]) - collected_nominal
+        )
+        m1 = mul1_hits(energy, hit_evt, is_good, energy_thr_kev)
+        in_category_m1 = {k: v[m1] for k, v in in_category.items()}
+        if fccd_thr_kev is not None:
+            tagged = fccd_layer_energy(steps, model_fccd_mm)[m1] > fccd_thr_kev
+            in_category_m1 |= {"is_fccd_tagged": tagged, "not_fccd_tagged": ~tagged}
+        fill_histograms(
+            histograms[point],
+            energy[m1],
+            detector[m1],
+            in_category_m1,
+            group_ids,
+        )
+
+
+def format_dead_layer_grids(
+    histograms: Mapping[
+        tuple[float, float], Mapping[tuple[str, ...], Mapping[str, hist.Hist]]
+    ],
+    levels: Sequence[Mapping[str, str]],
+    axes: Mapping[str, Sequence[float]],
+) -> Struct:
+    """Return the histograms of the dead-layer models as the ``pdf_morph`` struct.
+
+    Each path of ``mul1`` of :func:`format_pdf_struct` holds a grid of
+    :func:`build_pdf_grid`, with the axes ``fccd_sigma`` and ``dlf``.
+
+    Parameters
+    ----------
+    histograms
+        the energy histograms of each model, see
+        :func:`fill_dead_layer_histograms`.
+    levels
+        the category levels, see :func:`.selections.category_levels`.
+    axes
+        the grid axes, as for :func:`dead_layer_models`.
+    """
+
+    def pdfs(pars):
+        point = histograms[(pars["fccd_sigma"], pars["dlf"])]
+        struct = format_pdf_struct(point, levels)
+        return {
+            path: struct[path]
+            for combo, per_group in point.items()
+            for path in ("/".join(("mul1", *combo, g)) for g in per_group)
+        }
+
+    output = Struct()
+    grids = build_pdf_grid(
+        pdfs, {name: tuple(axes[name]) for name in ("fccd_sigma", "dlf")}
+    )
+    for path, grid in grids.items():
+        output.add_field(path, grid)
+    return output
+
+
 def format_pdf_struct(
     histograms: Mapping[tuple[str, ...], Mapping[str, hist.Hist]],
     levels: Sequence[Mapping[str, str]],
