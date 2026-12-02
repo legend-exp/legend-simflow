@@ -43,9 +43,10 @@ if _ssd_scan_grid_size is None:
     _ssd_scan_grid_size = _ssd.grid_size_in_mm
 
 # impurity curve for HPGes without one in the crystal metadata
-_default_curve = aggregate.default_impurity_curve(config)
+_modeling = get_par_settings(config, "modeling")
 _default_impurity_opt = ""
-if _default_curve is not None:
+if _modeling.use_default_impurity_curve:
+    _default_curve = _modeling.default_impurity_curve
     _default_impurity_opt = "--default-impurity-curve " + " ".join(
         [_default_curve.model]
         + [f"{k}={v}" for k, v in _default_curve.parameters.items()]
