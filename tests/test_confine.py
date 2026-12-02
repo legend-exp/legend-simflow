@@ -1,5 +1,10 @@
 from __future__ import annotations
 
+import awkward as ak
+import numpy as np
+import pyg4ometry
+import pygeomhpges
+import pygeomtools
 import pytest
 
 from legendsimflow import commands, confine
@@ -129,3 +134,58 @@ def test_get_minishroud_outer_surface_confine_commands(test_generate_gdml):
         confine.get_minishroud_outer_surface_confine_commands(
             test_generate_gdml, pattern="V**"
         )
+
+
+def test_is_in_minishroud(test_generate_gdml):
+    reg = test_generate_gdml
+    vol = reg.physicalVolumeDict[
+        confine._get_matching_volumes(
+            list(reg.physicalVolumeDict.keys()), "minishroud_tube*"
+        )[0]
+    ]
+    cx, cy, cz = (float(c) for c in vol.position.eval())
+    tube = vol.logicalVolume.solid.obj1
+    r_max, length = float(tube.pRMax), float(tube.pDz)
+
+    # inside, outside in radius, outside in height, and an empty event
+    x = ak.Array([[cx, cx + r_max + 1], [cx], []])
+    y = ak.Array([[cy, cy], [cy], []])
+    z = ak.Array([[cz, cz], [cz + length], []])
+
+    inside = confine.is_in_minishroud(x, y, z, reg)
+    assert inside.tolist() == [[True, False], [False], []]
+
+    with pytest.raises(ValueError):
+        confine.is_in_minishroud(x, y, z, reg, pattern="non_existent_pattern*")
+    with pytest.raises(ValueError):
+        confine.is_in_minishroud(x, y, z, reg, pattern="V**")
+
+
+def test_is_in_borehole(test_generate_gdml, tmp_path):
+    # the detector metadata is only in the registry read from a GDML file
+    gdml_file = tmp_path / "geom.gdml"
+    pygeomtools.write_pygeom(test_generate_gdml, gdml_file)
+    reg = pyg4ometry.gdml.Reader(gdml_file).getRegistry()
+
+    det = "V02160B"
+    center = np.array(reg.physicalVolumeDict[det].position.eval())
+    hpge = pygeomhpges.make_hpge(
+        pygeomtools.detectors.get_sensvol_metadata(reg, det), registry=None
+    )
+    r_bore, z_bore = max(hpge.borehole_r), np.mean(hpge.borehole_z)
+
+    # on the axis in the borehole, and outside in radius
+    x = ak.Array([[center[0], center[0] + 3 * r_bore], []])
+    y = ak.Array([[center[1], center[1]], []])
+    z = ak.Array([[center[2] + z_bore, center[2] + z_bore], []])
+
+    inside = confine.is_in_borehole(x, y, z, reg, det=det)
+    assert inside.tolist() == [[True, False], []]
+    assert confine.is_in_borehole(x, y, z, reg, det="V*").tolist() == inside.tolist()
+    assert not confine.is_in_borehole(x, y, z, reg, det="V05261B")[0, 0]
+
+    with pytest.raises(ValueError):
+        confine.is_in_borehole(x, y, z, reg, det="non_existent_detector*")
+    with pytest.raises(ValueError):
+        # a BEGe has no borehole
+        confine.is_in_borehole(x, y, z, reg, det="B00035C")

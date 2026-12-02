@@ -17,7 +17,11 @@ from __future__ import annotations
 import fnmatch
 from collections.abc import Iterable, Sequence
 
+import awkward as ak
+import numpy as np
 import pyg4ometry
+import pygeomhpges
+import pygeomtools
 
 
 def _get_matching_volumes(
@@ -256,3 +260,119 @@ def get_minishroud_outer_surface_confine_commands(
         ]
 
     return lines
+
+
+def is_in_minishroud(
+    xloc: ak.Array,
+    yloc: ak.Array,
+    zloc: ak.Array,
+    reg: pyg4ometry.geant4.Registry,
+    pattern: str | Sequence[str] = "minishroud_tube*",
+) -> ak.Array:
+    """Find the positions inside a minishroud (NMS).
+
+    Each NMS is taken as the full cylinder of its outer tube, with the axis along z.
+    This includes the LAr enclosed by the NMS and not only its wall.
+
+    Parameters
+    ----------
+    xloc, yloc, zloc
+        Global positions in mm, as arrays of the same jagged shape.
+    reg
+        The registry describing the geometry.
+    pattern
+        The pattern used to search for physical volumes of minishrouds.
+
+    Returns
+    -------
+    Array of booleans with the shape of the positions, `True` where the position
+    is inside at least one NMS.
+
+    """
+    string_list = _get_matching_volumes(list(reg.physicalVolumeDict.keys()), pattern)
+
+    if len(string_list) == 0:
+        msg = f"no physical volumes matching pattern {pattern} found in the GDML!"
+        raise ValueError(msg)
+
+    counts = ak.num(xloc, axis=-1)
+    x, y, z = (ak.to_numpy(ak.flatten(a)) for a in (xloc, yloc, zloc))
+    inside = np.zeros(len(x), dtype=bool)
+
+    def _val(v):
+        return float(v.eval()) if hasattr(v, "eval") else float(v)
+
+    for s in string_list:
+        vol = reg.physicalVolumeDict[s]
+        solid = vol.logicalVolume.solid
+
+        if not (
+            isinstance(solid, pyg4ometry.geant4.solid.Subtraction)
+            and isinstance(solid.obj1, pyg4ometry.geant4.solid.Tubs)
+        ):
+            msg = f"solid of physical volume '{s}' is not a Tubs minus a solid"
+            raise ValueError(msg)
+
+        center = [_val(c) for c in vol.position.eval()]
+        r_max = _val(solid.obj1.pRMax)
+        # pDz is the full length of a pyg4ometry Tubs
+        length = _val(solid.obj1.pDz)
+
+        inside |= (np.abs(z - center[2]) < length / 2) & (
+            (x - center[0]) ** 2 + (y - center[1]) ** 2 < r_max**2
+        )
+
+    return ak.unflatten(inside, counts)
+
+
+def is_in_borehole(
+    xloc: ak.Array,
+    yloc: ak.Array,
+    zloc: ak.Array,
+    reg: pyg4ometry.geant4.Registry,
+    det: str | Sequence[str],
+    **kwargs,
+) -> ak.Array:
+    """Find the positions inside the borehole of inverted coaxial HPGe detectors.
+
+    Parameters
+    ----------
+    xloc, yloc, zloc
+        Global positions in mm, as arrays of the same jagged shape.
+    reg
+        The registry describing the geometry. It must have the detector
+        metadata, as in a GDML file written by ``pygeomtools.write_pygeom()``.
+    det
+        The detector names, or patterns with wildcards.
+    **kwargs
+        Further arguments for ``pygeomhpges.make_hpge()``.
+
+    Returns
+    -------
+    Array of booleans with the shape of the positions, `True` where the position
+    is inside the borehole of at least one of the detectors.
+
+    """
+    det_list = _get_matching_volumes(list(reg.physicalVolumeDict.keys()), det)
+
+    if len(det_list) == 0:
+        msg = f"no physical volumes matching {det} found in the GDML!"
+        raise ValueError(msg)
+
+    counts = ak.num(xloc, axis=-1)
+    points = np.stack([ak.to_numpy(ak.flatten(a)) for a in (xloc, yloc, zloc)], axis=-1)
+    inside = np.zeros(len(points), dtype=bool)
+
+    for d in det_list:
+        meta = pygeomtools.detectors.get_sensvol_metadata(reg, d)
+        hpge = pygeomhpges.make_hpge(meta, registry=None, **kwargs)
+
+        if not hasattr(hpge, "is_inside_borehole"):
+            msg = f"detector '{d}' is a {type(hpge).__name__}, it has no borehole"
+            raise ValueError(msg)
+
+        # the HPGe coordinates are relative to the position of the detector
+        points_det = points - np.array(reg.physicalVolumeDict[d].position.eval())
+        inside |= hpge.is_inside_borehole(points_det)
+
+    return ak.unflatten(inside, counts)
