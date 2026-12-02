@@ -84,6 +84,24 @@ end
             CartesianPoint{Float64}(0, 0, z)
         )
         @test abs(rho(0.0)) > abs(rho(0.07))
+
+        # a crystal curve marked invalid is replaced by the default
+        crystals = joinpath(tmp, "hardware", "detectors", "germanium", "crystals")
+        mkpath(crystals)
+        xtal_text = read(joinpath(meta, "hardware", "detectors", "germanium", "crystals", "V99000.yaml"), String)
+        for text in (
+            replace(xtal_text, "status: valid" => "status: invalid"),
+            replace(xtal_text, "impurity_measurements:" => "impurity_measurements:\n  status: invalid")
+        )
+            write(joinpath(crystals, "V99000.yaml"), text)
+            _, xtal, _ = load_detector_metadata(tmp, det, opv_val, default_impurity_curve = default_curve)
+            @test xtal.impurity_curve.model == "linear_boule"
+        end
+
+        # a valid crystal curve, or one without status, is kept
+        write(joinpath(crystals, "V99000.yaml"), replace(xtal_text, r"\n\s*status: valid" => ""))
+        _, xtal, _ = load_detector_metadata(tmp, det, opv_val, default_impurity_curve = default_curve)
+        @test xtal.impurity_curve.model != "linear_boule"
     end
 
 end

@@ -41,7 +41,7 @@ from snakemake_argparse_bridge import snakemake_compatible
 from legendsimflow import hpge_pars, nersc, patterns, utils
 from legendsimflow import metadata as mutils
 from legendsimflow import reboost as reboost_utils
-from legendsimflow.metadata import get_tier_settings
+from legendsimflow.metadata import get_par_settings, get_tier_settings
 from legendsimflow.scripts import log_script_invocation
 
 
@@ -139,6 +139,9 @@ def main() -> None:
 
     # default resolutions/cuts for non-ON detectors, sourced from hit tier settings
     tier_hit_settings = get_tier_settings(config, "hit")
+    use_default_impurity_curve = get_par_settings(
+        config, "modeling"
+    ).use_default_impurity_curve
 
     dead_layer_fraction = tier_hit_settings.dead_layer_fraction
     store_surface_steps = tier_hit_settings.store_surface_steps
@@ -296,8 +299,10 @@ def main() -> None:
                 )
             psd_usability_code = mutils.encode_psd_usability(psd_usability)
             # the simulation of this detector is valid only if the crystal
-            # metadata is valid
-            is_valid_sim = crystal_metadata_usability == "valid"
+            # metadata is valid, or the default impurity curve replaces it
+            is_valid_sim = (
+                use_default_impurity_curve or crystal_metadata_usability == "valid"
+            )
 
             if usability == "on" and det_name not in aoemean_func:
                 log.warning(

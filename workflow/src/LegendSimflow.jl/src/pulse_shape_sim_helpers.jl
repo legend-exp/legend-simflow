@@ -34,8 +34,10 @@ const NEIGHBOR_OFFSETS_8CONN = [(-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1,
 
 Load detector and crystal metadata from legend-metadata, and set the operational voltage.
 
-If the crystal metadata has no impurity curve for the detector slice (or there is
-no crystal file), the curve given in `default_impurity_curve` is used instead.
+The curve given in `default_impurity_curve` replaces the crystal impurity curve
+when there is no crystal file, the crystal file has no `impurity_curve` or no
+entry for the detector slice, or `slices[slice].status` or
+`impurity_measurements.status` is `invalid`. A missing `status` counts as valid.
 It has the form `["linear_boule", "a=5", "b=0.1"]`: a crystal-metadata impurity
 model followed by its parameters, in units of 1e9 cm^-3 and mm. The boule
 coordinate is placed with its origin at the top face of the detector (the face
@@ -71,11 +73,17 @@ function load_detector_metadata(meta_path::String, det::String, opv_val::Union{R
     xtal = isfile(xtal_file) ? readprops(xtal_file) : PropDict()
 
     slice = Symbol(meta.production.slice)
-    has_curve = haskey(xtal, :impurity_curve) && haskey(xtal, :slices) && haskey(xtal.slices, slice)
+    is_invalid(p) = haskey(p, :status) && p.status == "invalid"
+    has_curve =
+        haskey(xtal, :impurity_curve) &&
+        haskey(xtal, :slices) &&
+        haskey(xtal.slices, slice) &&
+        !is_invalid(xtal.slices[slice]) &&
+        !(haskey(xtal, :impurity_measurements) && is_invalid(xtal.impurity_measurements))
     if !has_curve && !isempty(default_impurity_curve)
         model, pars... = default_impurity_curve
         parameters = PropDict(Dict(Symbol(k) => parse(Float64, v) for (k, v) in split.(pars, "=")))
-        @warn "No impurity curve for $det in the crystal metadata, using the default $model curve with $parameters"
+        @warn "No valid impurity curve for $det in the crystal metadata, using the default $model curve with $parameters"
         xtal.impurity_curve = PropDict(
             Dict(
                 :model => model,

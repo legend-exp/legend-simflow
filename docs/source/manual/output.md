@@ -148,9 +148,10 @@ the table.
 | `is_valid_sim`  | bool    |       | whether the crystal metadata of the detector is good enough for the simulation (see {ref}`par-detinfo`) |
 
 A detector missing from the detector information of the run counts as on, with
-valid PSD, and `is_valid_sim` false. With PSD simulation (see
-{ref}`hit-tier-settings`), the `psd` subtable has one subtable per method,
-`single_temp` and `pulse_lib` (see [](hit.md)):
+valid PSD, and `is_valid_sim` false. With `use_default_impurity_curve`,
+`is_valid_sim` is always true (see {ref}`default-impurity-profile`). With PSD
+simulation (see {ref}`hit-tier-settings`), the `psd` subtable has one subtable
+per method, `single_temp` and `pulse_lib` (see [](hit.md)):
 
 | Field             | Type  | Units | Method      | Description                                                                         |
 | ----------------- | ----- | ----- | ----------- | ----------------------------------------------------------------------------------- |

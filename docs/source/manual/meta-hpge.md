@@ -123,12 +123,43 @@ how far above its depletion voltage a detector must be operated to get a
 pulse-shape model (see {ref}`hpge-modeling-criteria`). It is not used when the
 production uses tuned impurity profiles, nor in the impurity tuning itself.
 
-By default (`use_default_impurity_curve: false`), detectors whose crystal
-metadata has no impurity profile are not modelled. Set
-`use_default_impurity_curve: true` to model them with `default_impurity_curve`
-instead. This is only the starting impurity profile: the overall density is
-always rescaled to match the depletion voltage, and when tuning on data the
-gradient is tuned as well. The default is:
+(default-impurity-profile)=
+
+### Default impurity profile
+
+The pulse-shape simulation needs the impurity profile of the crystal. The
+crystal metadata (`hardware/detectors/germanium/crystals/`) gives it in
+`impurity_curve`. `use_default_impurity_curve` (default `false`) sets what
+happens to detectors whose crystal profile is missing or invalid.
+
+The crystal profile of a detector is _usable_ when all of the following hold:
+
+- the crystal file exists;
+- it has an `impurity_curve`;
+- it has an entry under `slices` for the slice the detector was cut from
+  (`production.slice` in the detector metadata);
+- neither `slices[slice].status` nor `impurity_measurements.status` is
+  `invalid`. A missing `status` counts as valid.
+
+With `use_default_impurity_curve: false`:
+
+- detectors without a crystal file or without an `impurity_curve` are not
+  modelled;
+- other detectors are modelled with their crystal profile, even when it is
+  marked `invalid`;
+- `is_valid_sim` in the `hit` tier is true only when `slices[slice].status` is
+  `valid`.
+
+With `use_default_impurity_curve: true`:
+
+- detectors with a usable crystal profile are modelled with it;
+- all other detectors are modelled with `default_impurity_curve`, and a warning
+  names each of them in the log of the simulation job;
+- `is_valid_sim` in the `hit` tier is true for every detector.
+
+`default_impurity_curve` is only the starting impurity profile. The overall
+density is always rescaled to match the depletion voltage, and when tuning on
+data the gradient is tuned as well. The default is:
 
 ```{code-block} yaml
 :caption: pars/{experiment}/geds/modeling/settings.yaml
