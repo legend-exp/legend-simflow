@@ -118,7 +118,13 @@ def test_opt_script_cli(
         opt,
         "get_tier_settings",
         lambda config, tier: AttrsDict(
-            settings(config, tier) | {"store_expected_pes": True}
+            settings(config, tier)
+            | {
+                "store_expected_pes": True,
+                "expected_pes_regions": {
+                    "nms": {"function": "legendsimflow.confine.is_in_minishroud"}
+                },
+            }
         ),
     )
     opt.main()
@@ -133,6 +139,10 @@ def test_opt_script_cli(
         assert "time" not in fields, f"legacy field 'time' still in hit/{sipm}"
         assert "expected_pes" in fields, f"'expected_pes' missing from hit/{sipm}"
         assert np.all(_field(sipm, "expected_pes", opt_per_sipm) >= 0)
+        nms = _field(sipm, "expected_pes_nms", opt_per_sipm)
+        assert np.all(nms >= 0)
+        assert np.any(nms > 0)
+        assert np.all(nms <= _field(sipm, "expected_pes", opt_per_sipm) * (1 + 1e-5))
 
     assert np.all(_field(_SIPM_ON, "usability", opt_per_sipm) == 0), (
         f"{_SIPM_ON} usability should be 0 (on)"

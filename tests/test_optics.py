@@ -316,15 +316,25 @@ def test_optmap_to_pes(legend_testdata):
     optmap = reboost.spms.load_optmap(legend_testdata[OPTMAP], "all")
     chunk = _argon_table(n_hits=50, n_steps=5).view_as("ak")
 
-    pe_times, is_saturated, expected_pes, stats = optics.optmap_to_pes(
-        chunk, optmap, "all", material="lar", map_scaling=1.0, max_pes_per_hit=0,
-        store_expected_pes=True,
+    # a region with all steps, and one with the first step of each hit
+    all_steps = ak.ones_like(chunk.edep, dtype=bool)
+    first_step = ak.local_index(chunk.edep) == 0
+    pe_times, is_saturated, expected_pes, expected_regions, stats = (
+        optics.optmap_to_pes(
+            chunk, optmap, "all", material="lar", map_scaling=1.0, max_pes_per_hit=0,
+            store_expected_pes=True,
+            region_masks={"all": all_steps, "first": first_step},
+        )
     )  # fmt: skip
     assert len(pe_times) == 50
     assert is_saturated.dtype == np.bool_
     assert not np.any(is_saturated)
     assert len(expected_pes) == 50
     assert np.all(np.asarray(expected_pes) > 0)
+    # the regions share the emitted photons of the hit
+    assert np.asarray(expected_regions["all"]) == pytest.approx(expected_pes)
+    assert np.all(np.asarray(expected_regions["first"]) > 0)
+    assert np.all(expected_regions["first"] < expected_regions["all"])
     assert ak.sum(ak.num(pe_times)) > 0
     # sorted and after the first step of the hit
     assert ak.all(pe_times[:, 1:] >= pe_times[:, :-1])
@@ -335,7 +345,7 @@ def test_optmap_to_pes(legend_testdata):
 
     # a smaller scaling factor gives fewer photoelectrons, in proportion. the
     # expectation is at unit efficiency, so it does not change
-    pe_times_half, _, expected_half, _ = optics.optmap_to_pes(
+    pe_times_half, _, expected_half, expected_regions, _ = optics.optmap_to_pes(
         chunk, optmap, "all", material="lar", map_scaling=0.5, max_pes_per_hit=0,
         store_expected_pes=True,
     )  # fmt: skip
@@ -343,9 +353,10 @@ def test_optmap_to_pes(legend_testdata):
     assert n_pes > 10000
     assert ak.sum(ak.num(pe_times_half)) / n_pes == pytest.approx(0.5, rel=0.05)
     assert np.mean(expected_half) == pytest.approx(np.mean(expected_pes), rel=0.05)
+    assert expected_regions == {}
 
     # the cap flags saturated hits and nothing is returned for the expectation
-    pe_times, is_saturated, expected_pes, _ = optics.optmap_to_pes(
+    pe_times, is_saturated, expected_pes, _, _ = optics.optmap_to_pes(
         chunk, optmap, "all", material="lar", map_scaling=1.0, max_pes_per_hit=1,
         store_expected_pes=False,
     )  # fmt: skip
@@ -522,6 +533,10 @@ def test_write_scintillation_photoelectrons(legend_testdata, tmp_path):
     assert stats.keys() == {"lar"}
 
 
+def _all_steps(xloc, yloc, zloc):  # noqa: ARG001
+    return ak.ones_like(xloc, dtype=bool)
+
+
 def test_write_scintillation_photoelectrons_pooled(legend_testdata, tmp_path):
     stp_file = _write_argon_file(tmp_path / "stp.lh5", 6)
     optmap = reboost.spms.load_optmap(legend_testdata[OPTMAP], "all")
@@ -531,7 +546,7 @@ def test_write_scintillation_photoelectrons_pooled(legend_testdata, tmp_path):
         optics.write_scintillation_photoelectrons(
             stp_file, {"lar": (0, np.asarray(windows))}, n_windows, _one_source(),
             {"lar": optmap}, out_file, "all", 1, RUNID, "on", settings=settings,
-            rows_per_chunk=1,
+            rows_per_chunk=1, regions={"all": _all_steps},
         )  # fmt: skip
         return lh5.read_as("hit/spms", out_file, library="ak")
 
@@ -547,6 +562,10 @@ def test_write_scintillation_photoelectrons_pooled(legend_testdata, tmp_path):
     expected = ak.to_numpy(single.expected_pes)
     assert ak.to_numpy(pooled.expected_pes) == pytest.approx(
         expected[::2] + expected[1::2], rel=0.05
+    )
+    # the region of all steps gives the whole expectation, window by window
+    assert ak.to_numpy(pooled.expected_pes_all) == pytest.approx(
+        ak.to_numpy(pooled.expected_pes)
     )
 
 

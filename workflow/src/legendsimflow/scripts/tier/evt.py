@@ -167,6 +167,11 @@ def main() -> None:
     store_expected_pes = (
         light_source == "optmap" and get_tier_settings(config, "opt").store_expected_pes
     )
+    expected_pes_regions = (
+        get_tier_settings(config, "opt").expected_pes_regions
+        if store_expected_pes
+        else {}
+    )
     simstat_part_file = nersc.dvs_ro(config, args.simstat_part_file)
     add_random_coincidences = args.add_random_coincidences
     l200data = config.paths.get("l200data", None)
@@ -644,13 +649,17 @@ def main() -> None:
                 out_table.add_field("spms/is_saturated", VectorOfVectors(is_saturated))
 
                 if store_expected_pes:
-                    expected_pes = by_channel(
-                        _read_hits(tcm, "opt", "expected_pes"), reduce=ak.sum
-                    )
-                    out_table.add_field(
-                        "spms/expected_pes",
-                        VectorOfVectors(ak.values_astype(expected_pes, np.float32)),
-                    )
+                    for field in [
+                        "expected_pes",
+                        *(f"expected_pes_{r}" for r in expected_pes_regions),
+                    ]:
+                        expected_pes = by_channel(
+                            _read_hits(tcm, "opt", field), reduce=ak.sum
+                        )
+                        out_table.add_field(
+                            f"spms/{field}",
+                            VectorOfVectors(ak.values_astype(expected_pes, np.float32)),
+                        )
 
                 # -1 for channels without a hit
                 hit_idx = by_channel(
