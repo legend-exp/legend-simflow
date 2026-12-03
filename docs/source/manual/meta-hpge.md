@@ -158,8 +158,8 @@ With `use_default_impurity_curve: true`:
 - `is_valid_sim` in the `hit` tier is true for every detector.
 
 `default_impurity_curve` is only the starting impurity profile. The overall
-density is always rescaled to match the depletion voltage, and when tuning on
-data the gradient is tuned as well. The default is:
+density is always rescaled to match the depletion voltage or in-situ
+observables. The default is:
 
 ```{code-block} yaml
 :caption: pars/{experiment}/geds/modeling/settings.yaml
@@ -172,12 +172,9 @@ default_impurity_curve:
     b: 0.1
 ```
 
-The `model` and `parameters` follow the `impurity_curve` of the crystal
-metadata. Impurity densities are in units of 10⁹ cm⁻³ and lengths in mm. The
-boule coordinate starts at the top face of the detector (the face opposite the
-p+ contact) and increases towards the p+ contact. With a positive `b`, the
-impurity density therefore increases towards the p+ contact, as for all the
-LEGEND-200 ICPCs with a measured profile.
+`model` and `parameters` are as in the `impurity_curve` of the crystal metadata.
+The boule origin is placed at the top face of the detector (the face opposite
+the p+ contact).
 
 (skip-metadata-dir)=
 

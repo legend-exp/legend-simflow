@@ -33,21 +33,13 @@ const NEIGHBOR_OFFSETS_8CONN = [(-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1,
                            default_impurity_curve = String[])
 
 Load detector and crystal metadata from legend-metadata, and set the operational voltage.
-
-The curve given in `default_impurity_curve` replaces the crystal impurity curve
-when there is no crystal file, the crystal file has no `impurity_curve` or no
-entry for the detector slice, or `slices[slice].status` or
-`impurity_measurements.status` is `invalid`. A missing `status` counts as valid.
-It has the form `["linear_boule", "a=5", "b=0.1"]`: a crystal-metadata impurity
-model followed by its parameters, in units of 1e9 cm^-3 and mm. The boule
-coordinate is placed with its origin at the top face of the detector (the face
-opposite the p+ contact), i.e. `detector_offset_in_mm` is the detector height.
+The crystal metadata is read with [`load_crystal_metadata`](@ref).
 
 # Arguments
 - `meta_path`: Path to legend-metadata
 - `det`: HPGe detector name (e.g. "V03422A")
 - `opv_val`: Operational voltage in V. If `nothing`, the value from metadata is used.
-- `default_impurity_curve`: Fallback impurity curve (see above). Empty: no fallback.
+- `default_impurity_curve`: Fallback impurity curve, see [`load_crystal_metadata`](@ref).
 
 # Returns
 - `Tuple`: `(meta, xtal, opv_val)` where `meta` is the detector metadata (PropDict),
@@ -67,6 +59,30 @@ function load_detector_metadata(meta_path::String, det::String, opv_val::Union{R
     end
     meta.characterization.l200_site.recommended_voltage_in_V = opv_val
 
+    xtal = load_crystal_metadata(meta_path, meta, default_impurity_curve = default_impurity_curve)
+
+    return meta, xtal, opv_val
+end
+
+
+"""
+    load_crystal_metadata(meta_path::String, meta::PropDict; default_impurity_curve = String[])
+
+Load the crystal metadata of the detector with metadata `meta`.
+
+The curve given in `default_impurity_curve` replaces the crystal impurity curve
+when there is no crystal file, the crystal file has no `impurity_curve` or no
+entry for the detector slice, or `slices[slice].status` or
+`impurity_measurements.status` is `invalid`. A missing `status` counts as valid.
+It has the form `["linear_boule", "a=5", "b=0.1"]`: a crystal-metadata impurity
+model followed by its parameters, in units of 1e9 cm^-3 and mm. The boule
+coordinate is placed with its origin at the top face of the detector (the face
+opposite the p+ contact), i.e. `detector_offset_in_mm` is the detector height.
+An empty `default_impurity_curve` keeps the crystal metadata as it is.
+"""
+function load_crystal_metadata(meta_path::String, meta::PropDict;
+    default_impurity_curve::AbstractVector{<:AbstractString} = String[])
+
     ids = Dict("bege" => "B", "coax" => "C", "ppc" => "P", "icpc" => "V")
     crystal = ids[meta.type] * @sprintf("%02d", meta.production.order) * meta.production.crystal
     xtal_file = "$meta_path/hardware/detectors/germanium/crystals/$crystal.yaml"
@@ -83,7 +99,7 @@ function load_detector_metadata(meta_path::String, det::String, opv_val::Union{R
     if !has_curve && !isempty(default_impurity_curve)
         model, pars... = default_impurity_curve
         parameters = PropDict(Dict(Symbol(k) => parse(Float64, v) for (k, v) in split.(pars, "=")))
-        @warn "No valid impurity curve for $det in the crystal metadata, using the default $model curve with $parameters"
+        @warn "No valid impurity curve for $(meta.name) in the crystal metadata, using the default $model curve with $parameters"
         xtal.impurity_curve = PropDict(
             Dict(
                 :model => model,
@@ -94,7 +110,7 @@ function load_detector_metadata(meta_path::String, det::String, opv_val::Union{R
         xtal.slices = PropDict(Dict(slice => PropDict(Dict(:detector_offset_in_mm => meta.geometry.height_in_mm))))
     end
 
-    return meta, xtal, opv_val
+    return xtal
 end
 
 
