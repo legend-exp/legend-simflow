@@ -579,7 +579,6 @@ def gen_list_of_all_usabilities(
               'usability': 'on',
               'rawid': 1084803,
               'psd_usability': 'valid',
-              'crystal_metadata_usability': 'valid',
             },
             ...
           },
@@ -596,10 +595,6 @@ def gen_list_of_all_usabilities(
     ``legendsimflow.metadata.PSD_USABILITY_CODE``). If the field is absent it
     defaults silently to ``"valid"``; if it has an unexpected value a warning
     is emitted and it also defaults to ``"valid"``.
-
-    ``crystal_metadata_usability`` is the crystal metadata usability for
-    germanium detectors (see :func:`get_hpge_crystal_metadata_usability`); it is
-    ``None`` when the information is not available in the metadata.
 
     Parameters
     ----------
@@ -648,9 +643,6 @@ def gen_list_of_all_usabilities(
                     except AttributeError:
                         pass
                     entry["psd_usability"] = psd_usability
-                    entry["crystal_metadata_usability"] = (
-                        get_hpge_crystal_metadata_usability(config, chname)
-                    )
 
                 out_dict[runid][chname] = entry
 
@@ -664,23 +656,6 @@ def gen_list_of_all_runids(config) -> set[str]:
         for simid in gen_list_of_all_simids(config)
         for runid in get_runlist(config, simid)
     }
-
-
-def get_hpge_crystal_metadata_usability(config: SimflowConfig, hpge: str) -> str | None:
-    """Get the crystal metadata usability for an HPGe detector.
-
-    Reads ``hardware.detectors.germanium.crystals[...].slices[...].status`` for
-    the slice the detector was cut from. Returns ``None`` if the information is
-    not available in the metadata.
-    """
-    try:
-        diode = config.metadata.hardware.detectors.germanium.diodes[hpge]
-        crystal = crystal_meta(config, diode)
-        if crystal is None:
-            return None
-        return crystal.slices[diode.production.slice].status
-    except (KeyError, AttributeError, FileNotFoundError):
-        return None
 
 
 def gen_list_of_dtmaps(
@@ -1067,7 +1042,7 @@ def gen_list_of_all_par_outputs(config: SimflowConfig) -> list[Path]:
     has_hit = not get_tier_settings(config, "evt").skip_hit
     has_psd = simulates_hpge_psd(config)
     has_psl = has_hit and get_tier_settings(config, "hit").simulate_psd_with_psl
-    flags = ["usability", "rawid", "psd_usability", "crystal_metadata_usability"]
+    flags = ["usability", "rawid", "psd_usability"]
     if has_hit:
         flags += ["is_modelable", "operational_voltage_in_V"]
     files: list[Path] = [patterns.detinfo_filename(config, flag) for flag in flags]

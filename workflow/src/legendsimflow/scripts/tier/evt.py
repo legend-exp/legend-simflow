@@ -440,7 +440,6 @@ def main() -> None:
                 # first read usability and energy
                 usability = _read_hits(tcm, "hit", "usability")
                 psd_usability = _read_hits(tcm, "hit", "psd_usability")
-                is_valid_sim = _read_hits(tcm, "hit", "is_valid_sim")
                 energy = _read_hits(tcm, "hit", "energy")
 
                 # we want to only store hits from events in ON and AC detectors and above
@@ -487,12 +486,6 @@ def main() -> None:
                     out_table.add_field(
                         "geds/psd/is_good",
                         VectorOfVectors(psd_usability[hitsel] == VALID_PSD),
-                    )
-                    # whether the inputs needed to model PSD for this hit are
-                    # valid (computed in the hit tier)
-                    out_table.add_field(
-                        "geds/psd/is_valid_sim",
-                        VectorOfVectors(is_valid_sim[hitsel]),
                     )
 
                 # single-template A/E PSD

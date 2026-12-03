@@ -89,7 +89,7 @@ def test_evt_script_cli(
     psd_fields = {
         f.removeprefix("evt/geds/psd/") for f in lh5.ls(evt_file, "evt/geds/psd/")
     }
-    for field in ("is_good", "is_valid_sim", "single_temp"):
+    for field in ("is_good", "single_temp"):
         assert field in psd_fields, f"'geds/psd/{field}' missing; got {psd_fields}"
 
     single_temp_fields = {

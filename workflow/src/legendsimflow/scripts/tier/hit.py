@@ -41,7 +41,7 @@ from snakemake_argparse_bridge import snakemake_compatible
 from legendsimflow import hpge_pars, nersc, patterns, utils
 from legendsimflow import metadata as mutils
 from legendsimflow import reboost as reboost_utils
-from legendsimflow.metadata import get_par_settings, get_tier_settings
+from legendsimflow.metadata import get_tier_settings
 from legendsimflow.scripts import log_script_invocation
 
 
@@ -56,7 +56,6 @@ from legendsimflow.scripts import log_script_invocation
         "simstat_part_file": "input.simstat_part_file",
         "usability_file": "input.usability",
         "psd_usability_file": "input.psd_usability",
-        "crystal_metadata_usability_file": "input.crystal_metadata_usability",
         "aoemean_file": "input.aoemean_file",
         "log_file": "log[0]",
         "simflow_config": "config",
@@ -91,11 +90,6 @@ def main() -> None:
         "--psd-usability-file",
         required=True,
         help="PSD usability YAML file",
-    )
-    parser.add_argument(
-        "--crystal-metadata-usability-file",
-        required=True,
-        help="crystal metadata usability YAML file",
     )
     parser.add_argument(
         "--aoemean-file",
@@ -133,25 +127,9 @@ def main() -> None:
     psd_usability_map = AttrsDict(
         load_dict(nersc.dvs_ro(config, args.psd_usability_file))
     )
-    crystal_metadata_usability_map = AttrsDict(
-        load_dict(nersc.dvs_ro(config, args.crystal_metadata_usability_file))
-    )
 
     # default resolutions/cuts for non-ON detectors, sourced from hit tier settings
     tier_hit_settings = get_tier_settings(config, "hit")
-    use_default_impurity_curve = get_par_settings(
-        config, "modeling"
-    ).use_default_impurity_curve
-    # detectors whose impurity curve comes from the tuned impurity model
-    hpges_with_model_curve = set()
-    if "hpge_impurity_model" in config.paths:
-        hpges_with_model_curve = {
-            name
-            for name, entry in load_dict(
-                nersc.dvs_ro(config, config.paths.hpge_impurity_model)
-            ).items()
-            if "impurity_curve" in entry
-        }
 
     dead_layer_fraction = tier_hit_settings.dead_layer_fraction
     store_surface_steps = tier_hit_settings.store_surface_steps
@@ -301,20 +279,9 @@ def main() -> None:
                 )
                 usability = "on"
                 psd_usability = "valid"
-                crystal_metadata_usability = None
             else:
                 psd_usability = psd_usability_map[runid].get(det_name, "valid")
-                crystal_metadata_usability = crystal_metadata_usability_map[runid].get(
-                    det_name
-                )
             psd_usability_code = mutils.encode_psd_usability(psd_usability)
-            # the simulation of this detector is valid only if the crystal
-            # metadata is valid, or an impurity curve from elsewhere replaces it
-            is_valid_sim = (
-                use_default_impurity_curve
-                or det_name in hpges_with_model_curve
-                or crystal_metadata_usability == "valid"
-            )
 
             if usability == "on" and det_name not in aoemean_func:
                 log.warning(
@@ -692,10 +659,6 @@ def main() -> None:
                     lgdo.Array(
                         np.full(shape=len(chunk), fill_value=psd_usability_code)
                     ),
-                )
-                out_table.add_field(
-                    "is_valid_sim",
-                    lgdo.Array(np.full(shape=len(chunk), fill_value=is_valid_sim)),
                 )
 
                 with perf_block("write_hit_table_chunk()"):

@@ -109,16 +109,15 @@ l200-p03-r000-phy:
   S002: off
 ```
 
-| File                              | Detectors | Value                         | Meaning                                                                           |
-| --------------------------------- | --------- | ----------------------------- | --------------------------------------------------------------------------------- |
-| `usability.yaml`                  | all       | `on`, `ac`, `off`             | the status of the detector in the run                                             |
-| `rawid.yaml`                      | all       | integer                       | the channel number in the data; also lists the runs random coincidences come from |
-| `psd_usability.yaml`              | HPGe      | `valid`, `present`, `missing` | the status of the PSD of the detector in the data; `valid` when not set           |
-| `crystal_metadata_usability.yaml` | HPGe      | status string or `null`       | whether the crystal metadata of the detector is good enough for the simulation    |
-| `is_modelable.yaml`               | HPGe      | `true`, `false`               | whether the detector gets a pulse-shape model (see {ref}`hpge-modeling-criteria`) |
-| `operational_voltage_in_V.yaml`   | HPGe      | integer or `null`             | the operating voltage of the detector in the run; `null` without one              |
-| `hpge_usability.yaml`             | HPGe      | `on`, `ac`, `off`             | as `usability.yaml`, for the HPGe detectors, written with `is_modelable.yaml`     |
-| `hpge_ssd_modeling.yaml`          | HPGe      | mapping                       | the field simulation of each modelled detector (see below)                        |
+| File                            | Detectors | Value                         | Meaning                                                                           |
+| ------------------------------- | --------- | ----------------------------- | --------------------------------------------------------------------------------- |
+| `usability.yaml`                | all       | `on`, `ac`, `off`             | the status of the detector in the run                                             |
+| `rawid.yaml`                    | all       | integer                       | the channel number in the data; also lists the runs random coincidences come from |
+| `psd_usability.yaml`            | HPGe      | `valid`, `present`, `missing` | the status of the PSD of the detector in the data; `valid` when not set           |
+| `is_modelable.yaml`             | HPGe      | `true`, `false`               | whether the detector gets a pulse-shape model (see {ref}`hpge-modeling-criteria`) |
+| `operational_voltage_in_V.yaml` | HPGe      | integer or `null`             | the operating voltage of the detector in the run; `null` without one              |
+| `hpge_usability.yaml`           | HPGe      | `on`, `ac`, `off`             | as `usability.yaml`, for the HPGe detectors, written with `is_modelable.yaml`     |
+| `hpge_ssd_modeling.yaml`        | HPGe      | mapping                       | the field simulation of each modelled detector (see below)                        |
 
 `hpge_ssd_modeling.yaml` records, for each modelled detector, the factor that
 scaled its impurity density (`impurity_scaling_factor`), the target depletion
@@ -137,23 +136,19 @@ The `hit` file of a job (see [](hit.md)) holds one table per HPGe detector,
 events of each run partition (see {ref}`run-partitioning`) follow each other in
 the table.
 
-| Field           | Type    | Units | Description                                                                                             |
-| --------------- | ------- | ----- | ------------------------------------------------------------------------------------------------------- |
-| `evtid`         | integer |       | the identifier of the simulated primary                                                                 |
-| `t0`            | float   | ns    | the time of the hit, from the start of the primary                                                      |
-| `energy`        | float   | keV   | the energy, after the active volume model and the energy resolution                                     |
-| `period`, `run` | integer |       | the period and run of the partition, e.g. 3 and 1 for `l200-p03-r001-phy`                               |
-| `usability`     | integer |       | the status of the detector in the run: 0 on, 1 ac, 2 off                                                |
-| `psd_usability` | integer |       | the status of its PSD in the data: 0 valid, 1 present, 2 missing                                        |
-| `is_valid_sim`  | bool    |       | whether the crystal metadata of the detector is good enough for the simulation (see {ref}`par-detinfo`) |
+| Field           | Type    | Units | Description                                                               |
+| --------------- | ------- | ----- | ------------------------------------------------------------------------- |
+| `evtid`         | integer |       | the identifier of the simulated primary                                   |
+| `t0`            | float   | ns    | the time of the hit, from the start of the primary                        |
+| `energy`        | float   | keV   | the energy, after the active volume model and the energy resolution       |
+| `period`, `run` | integer |       | the period and run of the partition, e.g. 3 and 1 for `l200-p03-r001-phy` |
+| `usability`     | integer |       | the status of the detector in the run: 0 on, 1 ac, 2 off                  |
+| `psd_usability` | integer |       | the status of its PSD in the data: 0 valid, 1 present, 2 missing          |
 
 A detector missing from the detector information of the run counts as on, with
-valid PSD, and `is_valid_sim` false. With `use_default_impurity_curve`,
-`is_valid_sim` is always true (see {ref}`default-impurity-profile`), and so it
-is for detectors whose impurity profile comes from the tuned impurity model (see
-{ref}`impurity model file <impurity-model-file>`). With PSD simulation (see
-{ref}`hit-tier-settings`), the `psd` subtable has one subtable per method,
-`single_temp` and `pulse_lib` (see [](hit.md)):
+valid PSD. With PSD simulation (see {ref}`hit-tier-settings`), the `psd`
+subtable has one subtable per method, `single_temp` and `pulse_lib` (see
+[](hit.md)):
 
 | Field             | Type  | Units | Method      | Description                                                                         |
 | ----------------- | ----- | ----- | ----------- | ----------------------------------------------------------------------------------- |
@@ -239,7 +234,6 @@ The HPGe hits above `geds_energy_thr_kev` in detectors that are not off:
 | `energy_sum`                      | float            | keV   | the summed energy of the hits in detectors that are on                                                        |
 | `quality/is_good_channel`         | list of bools    |       | the detector of each hit is on (not AC)                                                                       |
 | `psd/is_good`                     | list of bools    |       | the PSD of the detector is valid in the data                                                                  |
-| `psd/is_valid_sim`                | list of bools    |       | the crystal metadata is good enough for the simulation                                                        |
 | `psd/{single_temp,pulse_lib}/...` | lists            |       | the PSD fields of the `hit` step (see {ref}`hit-tier-output`), plus `has_aoe`, true when the A/E is not `NaN` |
 | `surface/...`                     | lists            |       | the surface depositions of the `hit` step, one list per hit, with `store_surface_steps` only (see [](evt.md)) |
 

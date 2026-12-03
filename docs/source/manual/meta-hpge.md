@@ -125,12 +125,20 @@ production uses tuned impurity profiles, nor in the impurity tuning itself.
 
 (default-impurity-profile)=
 
-### Default impurity profile
+### Impurity profile of the simulation
 
-The pulse-shape simulation needs the impurity profile of the crystal. The
-crystal metadata (`hardware/detectors/germanium/crystals/`) gives it in
-`impurity_curve`. `use_default_impurity_curve` (default `false`) sets what
-happens to detectors whose crystal profile is missing or invalid.
+The pulse-shape simulation needs the impurity profile of each crystal. It is
+taken from the first of these sources that applies to the detector:
+
+1. the tuned impurity model (`paths.hpge_impurity_model`, see
+   {ref}`impurity model file <impurity-model-file>`), if the entry of the
+   detector has an `impurity_curve`. The crystal metadata and the settings below
+   are then ignored for this detector;
+2. the crystal metadata (`hardware/detectors/germanium/crystals/`), if its
+   profile is usable (see below);
+3. `default_impurity_curve`, if `use_default_impurity_curve` is `true` (default
+   `false`). A warning names each such detector in the log of the simulation
+   job.
 
 The crystal profile of a detector is _usable_ when all of the following hold:
 
@@ -141,24 +149,12 @@ The crystal profile of a detector is _usable_ when all of the following hold:
 - neither `slices[slice].status` nor `impurity_measurements.status` is
   `invalid`. A missing `status` counts as valid.
 
-With `use_default_impurity_curve: false`:
+With `use_default_impurity_curve: false`, detectors without a crystal file or
+without an `impurity_curve` are not modelled (unless the tuned impurity model
+gives their profile), and a crystal profile marked `invalid` is still used.
 
-- detectors without a crystal file or without an `impurity_curve` are not
-  modelled;
-- other detectors are modelled with their crystal profile, even when it is
-  marked `invalid`;
-- `is_valid_sim` in the `hit` tier is true only when `slices[slice].status` is
-  `valid`.
-
-With `use_default_impurity_curve: true`:
-
-- detectors with a usable crystal profile are modelled with it;
-- all other detectors are modelled with `default_impurity_curve`, and a warning
-  names each of them in the log of the simulation job;
-- `is_valid_sim` in the `hit` tier is true for every detector.
-
-Both settings are overridden by a tuned impurity model that stores its own
-impurity profile: see {ref}`impurity model file <impurity-model-file>`.
+In every case the tuned impurity model, when given, also scales the gradient of
+the profile by its `slope` and sets the depletion voltage.
 
 `default_impurity_curve` is only the starting impurity profile. The overall
 density is always rescaled to match the depletion voltage or in-situ

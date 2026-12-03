@@ -542,13 +542,11 @@ def test_usability_harvesting(config):
             "usability": "on",
             "rawid": 1234568,
             "psd_usability": "valid",
-            "crystal_metadata_usability": "valid",
         },
         "B99000A": {
             "usability": "off",
             "rawid": 1234569,
             "psd_usability": "missing",
-            "crystal_metadata_usability": "valid",
         },
     }
 
@@ -678,8 +676,7 @@ def test_skip_list_all_hpges_reflects_exclusion(config):
 def test_pivot_detinfo_omits_flags_no_detector_carries():
     """Flags absent from every entry must not appear in the pivoted mapping.
 
-    ``psd_usability`` and ``crystal_metadata_usability`` are only set for HPGe
-    detectors, so an experiment without any (a LAr-only configuration) produces
+    ``psd_usability`` is only set for HPGe detectors, so an experiment without any (a LAr-only configuration) produces
     a mapping holding ``usability`` alone.  ``cache_detector_usabilities`` must
     therefore not index those keys unconditionally.
     """
