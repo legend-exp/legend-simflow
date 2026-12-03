@@ -56,6 +56,8 @@ def fig(table):
 
     # some hit files do not contain the table because there were no hits
     files = [f for f in hit_files if f"hit/{table}" in lh5.ls(f, "hit/")]
+    # the psd fields are missing if the hit tier ran with simulate_psd: false
+    has_psd = bool(files) and f"hit/{table}/psd" in lh5.ls(files[0], f"hit/{table}/")
     chunks = (
         LH5Iterator(
             files,
@@ -80,6 +82,12 @@ def fig(table):
         h_ene.fill(data.energy)
         h_ene_fine.fill(data.energy)
 
+        vals, counts = np.unique(data.usability, return_counts=True)
+        usability.update(dict(zip(vals.tolist(), counts.tolist(), strict=True)))
+
+        if not has_psd:
+            continue
+
         aoe_raw = data.psd.single_temp.aoe_corr[data.energy > 100]
         h_aoe.fill(aoe_raw)
         n_aoe += len(aoe_raw)
@@ -89,9 +97,6 @@ def fig(table):
         h_dt.fill(dt)
         n_dt += len(dt)
         n_nans_dt += n_nans(dt)
-
-        vals, counts = np.unique(data.usability, return_counts=True)
-        usability.update(dict(zip(vals.tolist(), counts.tolist(), strict=True)))
 
         if n_high_e < 10_000:
             # copy: the iterator overwrites its buffer with the next chunk
@@ -178,6 +183,12 @@ def fig(table):
     ax.set_aspect("equal")  # keep it circular
 
     # A/E classifier
+    if not has_psd:
+        plot.set_empty(fig.add_subplot(gs_bot[0, 0]))
+        plot.set_empty(fig.add_subplot(gs_bot[0, 1]))
+        fig.suptitle(f"{simid}: {table} hits")
+        return fig
+
     _d = ak.concatenate(high_e)
     _ss = _d.psd.single_temp.is_single_site
 
