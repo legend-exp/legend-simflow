@@ -95,7 +95,7 @@ function main()
     end
     @add_arg_table s begin
         "--impurity"
-        help = "YAML file with the tuned impurity-profile slope and depletion voltage, keyed by detector (optional; metadata values used if absent)"
+        help = "YAML file with the tuned impurity-profile slope and depletion voltage, and optionally the impurity curve they apply to, keyed by detector (optional; metadata values used if absent)"
         default = nothing
     end
     @add_arg_table s begin
@@ -131,6 +131,12 @@ function main()
         haskey(impurities, Symbol(det)) || error("Detector $det not found in impurity model $impurity_file")
         impurity = impurities[Symbol(det)]
         vdep = impurity.depletion_voltage
+        # the curve the tuning started from replaces the crystal metadata
+        if haskey(impurity, :impurity_curve)
+            curve = impurity.impurity_curve
+            @info "Using the $(curve.model) impurity curve of the impurity model"
+            set_impurity_curve!(xtal, meta, curve.model, curve.parameters, curve.detector_offset_in_mm)
+        end
         @info "Adjusting impurity profile parameters with slope = $(impurity.slope)"
         xtal.impurity_curve.parameters = adjust_impurity_pars(xtal.impurity_curve.parameters, impurity.slope)
     end

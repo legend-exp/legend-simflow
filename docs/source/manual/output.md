@@ -149,9 +149,11 @@ the table.
 
 A detector missing from the detector information of the run counts as on, with
 valid PSD, and `is_valid_sim` false. With `use_default_impurity_curve`,
-`is_valid_sim` is always true (see {ref}`default-impurity-profile`). With PSD
-simulation (see {ref}`hit-tier-settings`), the `psd` subtable has one subtable
-per method, `single_temp` and `pulse_lib` (see [](hit.md)):
+`is_valid_sim` is always true (see {ref}`default-impurity-profile`), and so it
+is for detectors whose impurity profile comes from the tuned impurity model (see
+{ref}`impurity model file <impurity-model-file>`). With PSD simulation (see
+{ref}`hit-tier-settings`), the `psd` subtable has one subtable per method,
+`single_temp` and `pulse_lib` (see [](hit.md)):
 
 | Field             | Type  | Units | Method      | Description                                                                         |
 | ----------------- | ----- | ----- | ----------- | ----------------------------------------------------------------------------------- |

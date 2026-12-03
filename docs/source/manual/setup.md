@@ -141,7 +141,8 @@ the `patch_optical_map` rule (see {doc}`../api/snakemake_rules`).
 : Tuned HPGe impurity-model file (`pars/hpge/impurity.yaml`) from a separate
 impurity-tuning production (see {ref}`impurityscan-settings-meta` and
 {ref}`hpge-dtmap-extraction`). Used for the drift-time maps and the ideal
-pulse-shape libraries.
+pulse-shape libraries. Its impurity profiles, if present, replace those of the
+crystal metadata (see {ref}`impurity model file <impurity-model-file>`).
 
 `pars` (output)
 

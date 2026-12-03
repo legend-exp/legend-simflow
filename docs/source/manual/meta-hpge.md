@@ -157,6 +157,9 @@ With `use_default_impurity_curve: true`:
   names each of them in the log of the simulation job;
 - `is_valid_sim` in the `hit` tier is true for every detector.
 
+Both settings are overridden by a tuned impurity model that stores its own
+impurity profile: see {ref}`impurity model file <impurity-model-file>`.
+
 `default_impurity_curve` is only the starting impurity profile. The overall
 density is always rescaled to match the depletion voltage or in-situ
 observables. The default is:

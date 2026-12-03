@@ -308,7 +308,7 @@ def _hpge_is_modelable(
     tune_hpge_impurities_on_data: bool,
     psd_usability: str,
     min_voltage_above_depletion: int | None,
-    tuned_hpges: Iterable[str] | None = None,
+    tuned_hpges: Mapping[str, Mapping] | None = None,
     use_default_impurity_curve: bool = False,
 ) -> bool:
     """Whether the HPGe `name` is valid for drift-time-map modeling.
@@ -341,6 +341,9 @@ def _hpge_is_modelable(
         # the tuned impurity model provides the depletion voltage
         if name not in tuned_hpges:
             return False
+        # and possibly the impurity curve, which replaces the crystal metadata
+        if "impurity_curve" in tuned_hpges[name]:
+            return True
     else:
         # detectors without a depletion voltage in the metadata are not modeled
         try:
@@ -405,7 +408,8 @@ def gen_hpge_modeling_status(
     - ``True``: the PSD status (``analysis.psd.status.low_aoe`` in the channel
       map, ``valid`` if absent) is ``valid``.
     - ``False``, with a tuned impurity model (``paths.hpge_impurity_model``):
-      the detector has an entry in the impurity model file.
+      the detector has an entry in the impurity model file. If the entry has an
+      ``impurity_curve``, the crystal metadata is not checked.
     - ``False``, without a tuned impurity model: the detector is operated at
       least ``min_voltage_above_depletion_in_V`` (default 100 V, configurable
       via the ``modeling`` par settings) above its depletion voltage
@@ -435,7 +439,7 @@ def gen_hpge_modeling_status(
     tuned_hpges = None
     if not tune_hpge_impurities_on_data:
         if "hpge_impurity_model" in config.paths:
-            tuned_hpges = set(dbetto.utils.load_dict(config.paths.hpge_impurity_model))
+            tuned_hpges = dbetto.utils.load_dict(config.paths.hpge_impurity_model)
         else:
             min_voltage_above_depletion = modeling.min_voltage_above_depletion_in_V
 

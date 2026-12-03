@@ -98,18 +98,36 @@ function load_crystal_metadata(meta_path::String, meta::PropDict;
         !(haskey(xtal, :impurity_measurements) && is_invalid(xtal.impurity_measurements))
     if !has_curve && !isempty(default_impurity_curve)
         model, pars... = default_impurity_curve
-        parameters = PropDict(Dict(Symbol(k) => parse(Float64, v) for (k, v) in split.(pars, "=")))
+        parameters = Dict(Symbol(k) => parse(Float64, v) for (k, v) in split.(pars, "="))
         @warn "No valid impurity curve for $(meta.name) in the crystal metadata, using the default $model curve with $parameters"
-        xtal.impurity_curve = PropDict(
-            Dict(
-                :model => model,
-                :parameters => parameters,
-                :corrections => PropDict(Dict(:scale => 1.0, :offset => 0.0))
-            )
-        )
-        xtal.slices = PropDict(Dict(slice => PropDict(Dict(:detector_offset_in_mm => meta.geometry.height_in_mm))))
+        set_impurity_curve!(xtal, meta, model, parameters, meta.geometry.height_in_mm)
     end
 
+    return xtal
+end
+
+
+"""
+    set_impurity_curve!(xtal::PropDict, meta::PropDict, model, parameters, detector_offset_in_mm)
+
+Replace the impurity curve of the crystal metadata `xtal` for the slice of the
+detector with metadata `meta`. `model` and `parameters` follow the
+`impurity_curve` of the crystal metadata (densities in 1e9 cm^-3, lengths in mm),
+and `detector_offset_in_mm` is the position of the p+ contact along the boule.
+The corrections are reset to identity.
+"""
+function set_impurity_curve!(xtal::PropDict, meta::PropDict, model::AbstractString, parameters::AbstractDict,
+    detector_offset_in_mm::Real)
+    xtal.impurity_curve = PropDict(
+        Dict(
+            :model => model,
+            :parameters => PropDict(Dict(Symbol(k) => Float64(v) for (k, v) in parameters)),
+            :corrections => PropDict(Dict(:scale => 1.0, :offset => 0.0))
+        )
+    )
+    xtal.slices = PropDict(
+        Dict(Symbol(meta.production.slice) => PropDict(Dict(:detector_offset_in_mm => detector_offset_in_mm)))
+    )
     return xtal
 end
 

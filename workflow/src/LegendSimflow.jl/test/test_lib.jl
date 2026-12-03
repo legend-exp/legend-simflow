@@ -106,6 +106,17 @@ end
 
 end
 
+@testset "set_impurity_curve!" begin
+    meta = PropDict(Dict(:production => PropDict(Dict(:slice => "B"))))
+    xtal = PropDict(Dict(:impurity_curve => PropDict(Dict(:model => "constant_boule"))))
+    set_impurity_curve!(xtal, meta, "linear_boule", Dict("a" => 5, "b" => 0.1), 80)
+
+    @test xtal.impurity_curve.model == "linear_boule"
+    @test xtal.impurity_curve.parameters.a === 5.0
+    @test xtal.impurity_curve.corrections.scale == 1.0
+    @test xtal.slices.B.detector_offset_in_mm == 80
+end
+
 @testset "impurity_curves" begin
 
     impurity_curves = adjust_impurity_pars(PropDict(:a => 1, :b => 5), 2.0)

@@ -661,7 +661,8 @@ rule build_hpge_psl_scan:
     impurity-tuning settings, if set, otherwise the one of the SSD settings.
     The output LH5 file holds, under the detector group, one ideal library per
     grid point and the grid description, in the format checked by
-    {func}`legendsimflow.psl.validate_ssd_scan_grid`.
+    {func}`legendsimflow.psl.validate_ssd_scan_grid`, and the impurity curve
+    the slopes apply to (`impurity_curve`).
 
     Uses wildcard `hpge_detector`.
     """
@@ -833,7 +834,7 @@ rule extract_hpge_impurity_models:
     Simflow configuration file, each holding a single run in its `runlist`
     (hit-tier simconfig), which is the data it is compared to. The output YAML is keyed by detector
     and holds the best-fit `slope` (dimensionless) and `depletion_voltage`
-    (in V).
+    (in V), and the `impurity_curve` of the scan that the slope applies to.
 
     :::{warning}
     This rule does not have the relevant LEGEND-200 data files as input, since
