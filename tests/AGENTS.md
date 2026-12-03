@@ -3,6 +3,12 @@
 Python tests are stored in `tests/` and managed with Pytest. Julia tests are in
 `workflow/src/LegendSimflow.jl/test/`. Run all tests with `pixi run test`.
 
+- Run pytest outside any sandbox that blocks writes to `~/.cache`: Snakemake
+  (`test_dag.py`, `test_workflow.py`) writes its source cache there, and the
+  tests fail with `OSError: Read-only file system`
+- The autouse fixtures fetch legend-testdata from GitHub: allow network access
+  to `github.com`
+
 - `conftest.py`: fixtures to create mock configuration objects required to test
   package units
 - `test_workflow.py`: integration Snakemake testing of the workflow with a dummy
