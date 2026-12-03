@@ -5,6 +5,11 @@ Sphinx-based. Build: `cd docs && make`. Config in `docs/source/conf.py`. See
 
 ## Structure
 
+`docs/source/developer.md`: developer guide (environment, tests, code style,
+docs build, new tier scripts, Numba caches, Git workflow).
+
+User manual pages, in `docs/source/manual/` (`index.md` holds the toctree):
+
 - `impurity-tuning.md`: tuning of the HPGe impurity profiles on data, a subpage
   of `par.md`;
 - `meta.md`: overview of the input metadata that configures the production
@@ -30,7 +35,8 @@ Sphinx-based. Build: `cd docs && make`. Config in `docs/source/conf.py`. See
 ## Conventions
 
 - Source in `docs/source/`, user manual under `manual/`
-- A script in `tools/` generates the Snakemake rule reference from docstrings
+- `docs/tools/generate_rule_docs.py` generates the Snakemake rule reference from
+  the rule docstrings
 - Pages written in Markdown
 - Use admonitions when appropriate, to highlight important messages to end
   users.
