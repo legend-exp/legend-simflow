@@ -10,6 +10,7 @@ import legenddataflowscripts
 import lh5
 import matplotlib as mpl
 import numpy as np
+import pygeomtools
 import pytest
 import yaml
 from dbetto import AttrsDict
@@ -108,6 +109,36 @@ def test_generate_gdml(config):
     return core.construct(
         use_detailed_fiber_model=False, config=geom_config, public_geometry=True
     )
+
+
+@pytest.fixture(scope="session")
+def test_generate_gdml_file(test_generate_gdml, tmp_path_factory):
+    # pygeomtools writes the detector metadata into a registry only once
+    gdml_file = tmp_path_factory.mktemp("public") / "geom.gdml"
+    pygeomtools.write_pygeom(test_generate_gdml, gdml_file)
+    return gdml_file
+
+
+@pytest.fixture(scope="session")
+def test_generate_gdml_microshrouds(config, tmp_path_factory):
+    """The public geometry with PEN microshrouds, written to and read from GDML."""
+    geom_config = config.metadata.simprod.config.geom["legend-geom-config"].to_dict()
+    geom_config["hpge_microshrouds"] = {"detectors": "all"}
+
+    try:
+        reg = core.construct(
+            use_detailed_fiber_model=False, config=geom_config, public_geometry=True
+        )
+    except Exception as e:
+        pytest.skip(f"legend-pygeom-l200 cannot build microshrouds: {e}")
+    if not any(
+        n.startswith("hpge_assembly_microshroud_pen_") for n in reg.physicalVolumeDict
+    ):
+        pytest.skip("legend-pygeom-l200 builds no microshrouds")
+
+    gdml_file = tmp_path_factory.mktemp("microshrouds") / "geom.gdml"
+    pygeomtools.write_pygeom(reg, gdml_file)
+    return gdml_file
 
 
 def make_config():

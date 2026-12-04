@@ -22,6 +22,7 @@ import numpy as np
 import pyg4ometry
 import pygeomhpges
 import pygeomtools
+from dbetto import AttrsDict
 
 
 def _get_matching_volumes(
@@ -257,6 +258,125 @@ def get_minishroud_outer_surface_confine_commands(
             f"/RMG/Generator/Confinement/Geometrical/CenterPositionZ {center[2] + (z_low + z_high) / 2} mm",
             f"/RMG/Generator/Confinement/Geometrical/Cylinder/OuterRadius {(r_out + r_in) / 2} mm",
             f"/RMG/Generator/Confinement/Geometrical/Cylinder/Height {z_high - z_low} mm",
+        ]
+
+    return lines
+
+
+def get_microshroud_cylinders(
+    reg: pyg4ometry.geant4.Registry,
+    pattern: str = "hpge_assembly_microshroud_pen_*",
+) -> dict[str, AttrsDict]:
+    """Find the cylinder enclosing the PEN microshroud of each HPGe detector.
+
+    The microshrouds are the optional PEN films around the HPGe detectors of
+    legend-pygeom-l200 (runtime option ``hpge_microshrouds``). Each one is
+    made of vertical, unrotated ``Tubs`` pieces named
+    ``hpge_assembly_microshroud_pen_<detector>_<piece>``.
+
+    Parameters
+    ----------
+    reg
+        The registry describing the geometry.
+    pattern
+        The pattern used to search for physical volumes of microshroud pieces.
+
+    Returns
+    -------
+    For each detector with a microshroud, the outer cylinder of its pieces:
+    the axis ``x`` and ``y``, the outer radius ``r``, and the bottom and top
+    ``z_low`` and ``z_high``, in mm, in the frame of the LAr (the frame of
+    the world in legend-pygeom-l200). Empty if the geometry has no
+    microshrouds.
+    """
+    prefix = pattern.rstrip("*")
+    cylinders = {}
+
+    for name in _get_matching_volumes(list(reg.physicalVolumeDict.keys()), pattern):
+        vol = reg.physicalVolumeDict[name]
+        solid = vol.logicalVolume.solid
+
+        if not isinstance(solid, pyg4ometry.geant4.solid.Tubs):
+            msg = f"solid of physical volume '{name}' is not a Tubs"
+            raise ValueError(msg)
+        if any(float(a) != 0 for a in vol.rotation.eval()):
+            msg = f"physical volume '{name}' is rotated"
+            raise ValueError(msg)
+
+        det = name.removeprefix(prefix).split("_")[0]
+        x, y, z = (float(c) for c in vol.position.eval())
+        r, length = (
+            float(v.eval()) if hasattr(v, "eval") else float(v)
+            for v in (solid.pRMax, solid.pDz)
+        )
+        # pDz is the full length of a pyg4ometry Tubs
+        half_length = length / 2
+
+        if det not in cylinders:
+            cylinders[det] = AttrsDict(
+                {
+                    "x": x,
+                    "y": y,
+                    "r": r,
+                    "z_low": z - half_length,
+                    "z_high": z + half_length,
+                }
+            )
+            continue
+
+        cyl = cylinders[det]
+        if not np.allclose([x, y], [cyl.x, cyl.y]):
+            msg = f"the pieces of the microshroud of {det} are not on one axis"
+            raise ValueError(msg)
+        cyl.r = max(cyl.r, r)
+        cyl.z_low = min(cyl.z_low, z - half_length)
+        cyl.z_high = max(cyl.z_high, z + half_length)
+
+    return cylinders
+
+
+def get_lar_microshroud_confine_commands(
+    reg: pyg4ometry.geant4.Registry,
+    pattern: str = "hpge_assembly_microshroud_pen_*",
+    lar_name: str = "liquid_argon",
+) -> list[str]:
+    """Extract the commands for the LAr confinement inside the PEN microshrouds.
+
+    The LAr is intersected with the cylinder enclosing each microshroud (see
+    :func:`get_microshroud_cylinders`).
+
+    Parameters
+    ----------
+    reg
+        The registry describing the geometry.
+    pattern
+        The pattern used to search for physical volumes of microshroud pieces.
+    lar_name
+        The name of the physical volume of the LAr.
+
+    Returns
+    -------
+    A list of confinement commands for remage.
+    """
+    cylinders = get_microshroud_cylinders(reg, pattern)
+
+    if len(cylinders) == 0:
+        msg = f"no physical volumes matching pattern {pattern} found in the GDML!"
+        raise ValueError(msg)
+
+    lines = [
+        "/RMG/Generator/Confine Volume",
+        "/RMG/Generator/Confinement/SamplingMode IntersectPhysicalWithGeometrical",
+        f"/RMG/Generator/Confinement/Physical/AddVolume {lar_name}",
+    ]
+    for cyl in cylinders.values():
+        lines += [
+            "/RMG/Generator/Confinement/Geometrical/AddSolid Cylinder",
+            f"/RMG/Generator/Confinement/Geometrical/CenterPositionX {cyl.x} mm",
+            f"/RMG/Generator/Confinement/Geometrical/CenterPositionY {cyl.y} mm",
+            f"/RMG/Generator/Confinement/Geometrical/CenterPositionZ {(cyl.z_low + cyl.z_high) / 2} mm",
+            f"/RMG/Generator/Confinement/Geometrical/Cylinder/OuterRadius {cyl.r} mm",
+            f"/RMG/Generator/Confinement/Geometrical/Cylinder/Height {cyl.z_high - cyl.z_low} mm",
         ]
 
     return lines

@@ -200,11 +200,9 @@ def test_is_in_fiber_barrel(test_generate_gdml):
         confine.is_in_fiber_barrel(x, y, z, reg, barrel="middle")
 
 
-def test_is_in_borehole(test_generate_gdml, tmp_path):
+def test_is_in_borehole(test_generate_gdml_file):
     # the detector metadata is only in the registry read from a GDML file
-    gdml_file = tmp_path / "geom.gdml"
-    pygeomtools.write_pygeom(test_generate_gdml, gdml_file)
-    reg = pyg4ometry.gdml.Reader(gdml_file).getRegistry()
+    reg = pyg4ometry.gdml.Reader(test_generate_gdml_file).getRegistry()
 
     det = "V02160B"
     center = np.array(reg.physicalVolumeDict[det].position.eval())
@@ -228,3 +226,42 @@ def test_is_in_borehole(test_generate_gdml, tmp_path):
     with pytest.raises(ValueError):
         # a BEGe has no borehole
         confine.is_in_borehole(x, y, z, reg, det="B00035C")
+
+
+def test_get_microshroud_cylinders(test_generate_gdml, test_generate_gdml_microshrouds):
+    assert confine.get_microshroud_cylinders(test_generate_gdml) == {}
+
+    reg = pyg4ometry.gdml.Reader(test_generate_gdml_microshrouds).getRegistry()
+    cylinders = confine.get_microshroud_cylinders(reg)
+    assert len(cylinders) > 0
+
+    det = "V02160B"
+    cyl = cylinders[det]
+    hpge = pygeomhpges.make_hpge(
+        pygeomtools.detectors.get_sensvol_metadata(reg, det), registry=None
+    )
+    x, y, z = reg.physicalVolumeDict[det].position.eval()
+    r, h = max(hpge.get_profile()[0]), max(hpge.get_profile()[1])
+
+    # the microshroud is around the detector, on its axis
+    assert (cyl.x, cyl.y) == pytest.approx((x, y))
+    assert r < cyl.r < r + 5
+    assert cyl.z_low < z
+    assert z + h < cyl.z_high < z + h + 5
+
+    lines = confine.get_lar_microshroud_confine_commands(reg)
+    assert lines[:3] == [
+        "/RMG/Generator/Confine Volume",
+        "/RMG/Generator/Confinement/SamplingMode IntersectPhysicalWithGeometrical",
+        "/RMG/Generator/Confinement/Physical/AddVolume liquid_argon",
+    ]
+    assert lines.count(
+        "/RMG/Generator/Confinement/Geometrical/AddSolid Cylinder"
+    ) == len(cylinders)
+    assert (
+        f"/RMG/Generator/Confinement/Geometrical/Cylinder/OuterRadius {cyl.r} mm"
+        in lines
+    )
+
+    with pytest.raises(ValueError):
+        confine.get_lar_microshroud_confine_commands(test_generate_gdml)
