@@ -163,7 +163,7 @@ observables. The default is:
 ```{code-block} yaml
 :caption: pars/{experiment}/geds/modeling/settings.yaml
 
-use_default_impurity_curve: true
+use_default_impurity_curve: false
 default_impurity_curve:
   model: linear_boule
   parameters:

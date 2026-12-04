@@ -233,6 +233,9 @@ checkpoint cache_modelable_hpges:
         min_voltage_above_depletion_in_V=get_par_settings(
             config, "modeling"
         ).min_voltage_above_depletion_in_V,
+        use_default_impurity_curve=get_par_settings(
+            config, "modeling"
+        ).use_default_impurity_curve,
     output:
         is_modelable=patterns.detinfo_filename(config, "is_modelable"),
         operational_voltage_in_V=patterns.detinfo_filename(

@@ -109,7 +109,7 @@ def test_make_hpge_pulse_shape_lib_scan(tmp_path):
 
     # the scan grid is pinned by scan_settings.yaml, slope "-1:1:0" and
     # depv_shift "-500:450:-50", so both dimensions are two points wide
-    assert names("V05261B/") == {"psl_scan", "grid_info"}
+    assert names("V05261B/") == {"psl_scan", "grid_info", "impurity_curve"}
     assert names("V05261B/psl_scan/") == {"slope_0", "slope_1"}
     assert names("V05261B/psl_scan/slope_0/") == {"dep_0", "dep_1"}
     assert names("V05261B/psl_scan/slope_0/dep_0/") == {
@@ -120,6 +120,12 @@ def test_make_hpge_pulse_shape_lib_scan(tmp_path):
         "waveform_045_deg",
         "impurity_scale",
     }
+
+    # the impurity curve of the crystal metadata, before the slopes are applied
+    curve = lh5.read("V05261B/impurity_curve", psl_file)
+    assert curve["model"].value.decode() == "linear_exponential_boule"
+    assert curve["detector_offset_in_mm"].value == 80
+    assert curve["parameters"]["b"].value == pytest.approx(0.03898)
 
     r = np.asarray(lh5.read("V05261B/psl_scan/slope_0/dep_0/r", psl_file))
     # the step is rounded so that a whole number of steps fits the radius, so
