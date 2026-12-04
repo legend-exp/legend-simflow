@@ -17,3 +17,74 @@ the same geometry that `stp` then simulates.
 A generator provides the positions of the primaries, their kinematics (particle
 type, energy and momentum direction), or both. _remage_ reads what the generator
 provides and samples the rest by itself.
+
+(k42-surface-vtx)=
+
+## ⁴²K on the surfaces near the HPGe detectors
+
+⁴²K ions from the decay of ⁴²Ar drift in the LAr and stick to the nearest
+surface. `legend-simflow-k42-surface-vtx` places these decays on the surfaces of
+the HPGe detectors, or on the PEN microshrouds around them (the
+`hpge_microshrouds` option of legend-pygeom-l200, set in `geom_config_extra` or
+in the geometry configuration, see {ref}`geom-config.yaml`). The number of
+decays on the surfaces of each detector is proportional to the volume of LAr
+attributed to it:
+
+`--lar-region microshroud`
+
+: the LAr inside the microshroud of the detector;
+
+`--lar-region minishroud`
+
+: the LAr inside the minishrouds, each point attributed to the closest detector.
+The distance is the one to the cylinder enclosing the detector. This region does
+not need microshrouds;
+
+`--lar-region between-shrouds`
+
+: the same, without the LAr inside the microshrouds.
+
+The decays of each detector are then placed uniformly, by area, on its surface
+(`--population hpge-surface`, optionally on one `--surface-type`: `nplus`,
+`pplus` or `passive`), or on the outer surface of its microshroud
+(`--population microshroud-surface`): the side wall and the two faces of the
+cylinder enclosing it. With `microshroud-surface`, the LAr closest to a detector
+without microshroud gets no decays.
+
+The volumes are computed in each `vtx` job. _remage_ samples points uniformly in
+the LAr and in the HPGe detectors inside the cylinders of the region
+(`--n-lar-points`, 10⁶ by default, about one minute). The exact volume of these
+detectors sets the absolute scale: the LAr volume is the HPGe volume times the
+ratio of LAr to HPGe points. With 10⁶ points the volume of each detector has a
+statistical uncertainty of about 2 % in the microshrouds of LEGEND-200.
+
+Besides the vertices (`vtx/pos`), the file holds the table `vtx/lar_volumes`,
+one row per HPGe detector:
+
+| Field              | Units | Description                                                   |
+| ------------------ | ----- | ------------------------------------------------------------- |
+| `uid`              |       | the identifier of the detector in the simulated geometry      |
+| `lar_volume`       | cm³   | volume of the LAr region attributed to the detector           |
+| `lar_volume_error` | cm³   | its statistical uncertainty                                   |
+| `n_lar_points`     |       | the number of LAr points attributed to the detector           |
+| `n_vertices`       |       | the number of vertices placed on the surfaces of the detector |
+
+The table attributes `population` and `lar_region` record the options. As for
+all simulations, the pdfs are normalized to the number of simulated decays. To
+scale them to an activity, multiply by the specific activity of ⁴²K in the LAr
+times the total `lar_volume`. To use other volumes for some detectors, find the
+detector each event comes from: the `stp` file of a job holds the vertex of each
+primary in its `vtx` table (`evtid` and position). It matches the
+`trigger/evtid` field of the `evt` file of the same job, and the position lies
+on the surfaces of one detector.
+
+```{code-block} yaml
+:caption: tier/vtx/{experiment}/simconfig.yaml
+
+hpge_surface_lar_in_microshroud:
+  command: >-
+    legend-simflow-k42-surface-vtx --population hpge-surface
+    --lar-region microshroud --gdml {GDML_FILE} --out-file {OUTPUT_FILE}
+    --n-events {N_EVENTS}
+  product: positions
+```

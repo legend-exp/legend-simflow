@@ -103,6 +103,7 @@ all = [
 [project.scripts]
 snakemake-nersc = "legendsimflow.cli:snakemake_nersc_cli"
 snakemake-nersc-batch = "legendsimflow.cli:snakemake_nersc_batch_cli"
+legend-simflow-k42-surface-vtx = "legendsimflow.surface_vtx:cli"
 
 [tool.pixi.workspace]
 channels = ["conda-forge", "bioconda"]
