@@ -83,7 +83,14 @@ def main() -> None:
     detector_name:
         slope: <best fit slope>
         depletion_voltage: <best fit depletion voltage>
+        impurity_curve:
+            model: <model of the crystal metadata impurity curve>
+            parameters: <its parameters>
+            detector_offset_in_mm: <position of the p+ contact along the boule>
     ```
+
+    ``impurity_curve`` is the curve the slope applies to, as used by the scan,
+    so the model does not depend on later changes to the crystal metadata.
 
     The simulations are required to have a specific format with one simid per run.
 
@@ -312,6 +319,19 @@ def main() -> None:
                 "slope": float(best_slope),
                 "depletion_voltage": float(best_dep),
             }
+
+            # the impurity curve the slope applies to (absent in older scans)
+            if f"{det}/impurity_curve" in lh5.ls(drift_time_files[0], f"{det}/"):
+                curve = lh5.read(f"{det}/impurity_curve", drift_time_files[0])
+                out[det]["impurity_curve"] = {
+                    "model": curve["model"].value.decode(),
+                    "parameters": {
+                        k: float(v.value) for k, v in curve["parameters"].items()
+                    },
+                    "detector_offset_in_mm": float(
+                        curve["detector_offset_in_mm"].value
+                    ),
+                }
 
     dbetto.utils.write_dict(out, args.pars_file)
 

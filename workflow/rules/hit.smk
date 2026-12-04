@@ -47,7 +47,6 @@ def smk_hit_inputs(wc):
         "simstat_part_file": patterns.simstat_part_filename(config, simid=wc.simid),
         "usability": rules.cache_detector_usabilities.output.usability,
         "psd_usability": rules.cache_detector_usabilities.output.psd_usability,
-        "crystal_metadata_usability": rules.cache_detector_usabilities.output.crystal_metadata_usability,
     }
 
 

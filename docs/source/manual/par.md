@@ -64,7 +64,9 @@ be modelled in a run when:
   {ref}`skip-metadata-dir`; the reason given there is documentation only, the
   workflow does not read it);
 - it has an operational voltage;
-- its crystal metadata gives an impurity profile;
+- its crystal metadata gives an impurity profile. An experiment can instead give
+  the detectors without one, or with an invalid one, a default profile, which is
+  off by default (see {ref}`default-impurity-profile`);
 - it is operated at least 100 V above its depletion voltage, taken from the
   detector metadata. Each experiment can change this margin (see
   {ref}`modeling-settings-meta`).

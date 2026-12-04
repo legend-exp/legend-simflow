@@ -308,7 +308,8 @@ def _hpge_is_modelable(
     tune_hpge_impurities_on_data: bool,
     psd_usability: str,
     min_voltage_above_depletion: int | None,
-    tuned_hpges: Iterable[str] | None = None,
+    tuned_hpges: Mapping[str, Mapping] | None = None,
+    use_default_impurity_curve: bool = False,
 ) -> bool:
     """Whether the HPGe `name` is valid for drift-time-map modeling.
 
@@ -340,6 +341,9 @@ def _hpge_is_modelable(
         # the tuned impurity model provides the depletion voltage
         if name not in tuned_hpges:
             return False
+        # and possibly the impurity curve, which replaces the crystal metadata
+        if "impurity_curve" in tuned_hpges[name]:
+            return True
     else:
         # detectors without a depletion voltage in the metadata are not modeled
         try:
@@ -352,6 +356,9 @@ def _hpge_is_modelable(
 
         if operational_voltage < depletion_voltage + min_voltage_above_depletion:
             return False
+
+    if use_default_impurity_curve:
+        return True
 
     # detectors without an impurity curve in the crystal metadata cannot be
     # modeled
@@ -392,13 +399,17 @@ def gen_hpge_modeling_status(
     (i.e. not OFF or AC), it is not listed in the validity-based skip metadata
     ``simprod/config/pars/{experiment}/geds/skip/`` for `runid`, it has an
     operational voltage, and its crystal metadata provides an impurity curve.
+    The last criterion is dropped when ``use_default_impurity_curve`` is set in
+    the ``modeling`` par settings: detectors without a curve then get the
+    ``default_impurity_curve``.
     Further criteria depend on the ``tune_hpge_impurities_on_data`` hit-tier setting
     (default ``False``):
 
     - ``True``: the PSD status (``analysis.psd.status.low_aoe`` in the channel
       map, ``valid`` if absent) is ``valid``.
     - ``False``, with a tuned impurity model (``paths.hpge_impurity_model``):
-      the detector has an entry in the impurity model file.
+      the detector has an entry in the impurity model file. If the entry has an
+      ``impurity_curve``, the crystal metadata is not checked.
     - ``False``, without a tuned impurity model: the detector is operated at
       least ``min_voltage_above_depletion_in_V`` (default 100 V, configurable
       via the ``modeling`` par settings) above its depletion voltage
@@ -423,15 +434,14 @@ def gen_hpge_modeling_status(
     tune_hpge_impurities_on_data = get_tier_settings(
         config, "hit"
     ).tune_hpge_impurities_on_data
+    modeling = get_par_settings(config, "modeling")
     min_voltage_above_depletion = None
     tuned_hpges = None
     if not tune_hpge_impurities_on_data:
         if "hpge_impurity_model" in config.paths:
-            tuned_hpges = set(dbetto.utils.load_dict(config.paths.hpge_impurity_model))
+            tuned_hpges = dbetto.utils.load_dict(config.paths.hpge_impurity_model)
         else:
-            min_voltage_above_depletion = get_par_settings(
-                config, "modeling"
-            ).min_voltage_above_depletion_in_V
+            min_voltage_above_depletion = modeling.min_voltage_above_depletion_in_V
 
     opvs = metadata.hardware.configuration.opvs.on(timestamp)
 
@@ -463,6 +473,7 @@ def gen_hpge_modeling_status(
                 psd_usability,
                 min_voltage_above_depletion,
                 tuned_hpges,
+                modeling.use_default_impurity_curve,
             ),
             "operational_voltage_in_V": operational_voltage,
             "usability": usability,
@@ -568,7 +579,6 @@ def gen_list_of_all_usabilities(
               'usability': 'on',
               'rawid': 1084803,
               'psd_usability': 'valid',
-              'crystal_metadata_usability': 'valid',
             },
             ...
           },
@@ -585,10 +595,6 @@ def gen_list_of_all_usabilities(
     ``legendsimflow.metadata.PSD_USABILITY_CODE``). If the field is absent it
     defaults silently to ``"valid"``; if it has an unexpected value a warning
     is emitted and it also defaults to ``"valid"``.
-
-    ``crystal_metadata_usability`` is the crystal metadata usability for
-    germanium detectors (see :func:`get_hpge_crystal_metadata_usability`); it is
-    ``None`` when the information is not available in the metadata.
 
     Parameters
     ----------
@@ -637,9 +643,6 @@ def gen_list_of_all_usabilities(
                     except AttributeError:
                         pass
                     entry["psd_usability"] = psd_usability
-                    entry["crystal_metadata_usability"] = (
-                        get_hpge_crystal_metadata_usability(config, chname)
-                    )
 
                 out_dict[runid][chname] = entry
 
@@ -653,23 +656,6 @@ def gen_list_of_all_runids(config) -> set[str]:
         for simid in gen_list_of_all_simids(config)
         for runid in get_runlist(config, simid)
     }
-
-
-def get_hpge_crystal_metadata_usability(config: SimflowConfig, hpge: str) -> str | None:
-    """Get the crystal metadata usability for an HPGe detector.
-
-    Reads ``hardware.detectors.germanium.crystals[...].slices[...].status`` for
-    the slice the detector was cut from. Returns ``None`` if the information is
-    not available in the metadata.
-    """
-    try:
-        diode = config.metadata.hardware.detectors.germanium.diodes[hpge]
-        crystal = crystal_meta(config, diode)
-        if crystal is None:
-            return None
-        return crystal.slices[diode.production.slice].status
-    except (KeyError, AttributeError, FileNotFoundError):
-        return None
 
 
 def gen_list_of_dtmaps(
@@ -1056,7 +1042,7 @@ def gen_list_of_all_par_outputs(config: SimflowConfig) -> list[Path]:
     has_hit = not get_tier_settings(config, "evt").skip_hit
     has_psd = simulates_hpge_psd(config)
     has_psl = has_hit and get_tier_settings(config, "hit").simulate_psd_with_psl
-    flags = ["usability", "rawid", "psd_usability", "crystal_metadata_usability"]
+    flags = ["usability", "rawid", "psd_usability"]
     if has_hit:
         flags += ["is_modelable", "operational_voltage_in_V"]
     files: list[Path] = [patterns.detinfo_filename(config, flag) for flag in flags]

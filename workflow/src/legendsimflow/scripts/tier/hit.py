@@ -56,7 +56,6 @@ from legendsimflow.scripts import log_script_invocation
         "simstat_part_file": "input.simstat_part_file",
         "usability_file": "input.usability",
         "psd_usability_file": "input.psd_usability",
-        "crystal_metadata_usability_file": "input.crystal_metadata_usability",
         "aoemean_file": "input.aoemean_file",
         "log_file": "log[0]",
         "simflow_config": "config",
@@ -93,11 +92,6 @@ def main() -> None:
         help="PSD usability YAML file",
     )
     parser.add_argument(
-        "--crystal-metadata-usability-file",
-        required=True,
-        help="crystal metadata usability YAML file",
-    )
-    parser.add_argument(
         "--aoemean-file",
         dest="aoemean_file",
         default=None,
@@ -132,9 +126,6 @@ def main() -> None:
     usability_map = AttrsDict(load_dict(nersc.dvs_ro(config, args.usability_file)))
     psd_usability_map = AttrsDict(
         load_dict(nersc.dvs_ro(config, args.psd_usability_file))
-    )
-    crystal_metadata_usability_map = AttrsDict(
-        load_dict(nersc.dvs_ro(config, args.crystal_metadata_usability_file))
     )
 
     # default resolutions/cuts for non-ON detectors, sourced from hit tier settings
@@ -288,16 +279,9 @@ def main() -> None:
                 )
                 usability = "on"
                 psd_usability = "valid"
-                crystal_metadata_usability = None
             else:
                 psd_usability = psd_usability_map[runid].get(det_name, "valid")
-                crystal_metadata_usability = crystal_metadata_usability_map[runid].get(
-                    det_name
-                )
             psd_usability_code = mutils.encode_psd_usability(psd_usability)
-            # the simulation of this detector is valid only if the crystal
-            # metadata is valid
-            is_valid_sim = crystal_metadata_usability == "valid"
 
             if usability == "on" and det_name not in aoemean_func:
                 log.warning(
@@ -675,10 +659,6 @@ def main() -> None:
                     lgdo.Array(
                         np.full(shape=len(chunk), fill_value=psd_usability_code)
                     ),
-                )
-                out_table.add_field(
-                    "is_valid_sim",
-                    lgdo.Array(np.full(shape=len(chunk), fill_value=is_valid_sim)),
                 )
 
                 with perf_block("write_hit_table_chunk()"):

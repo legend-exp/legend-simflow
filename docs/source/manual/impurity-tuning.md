@@ -125,11 +125,35 @@ with the smallest $\chi^2$ gives the tuned slope and depletion voltage of the
 detector; there is no interpolation between grid points. The uncertainties can
 be changed (see {ref}`impurityscan-settings-meta`).
 
-The tuned values of all the detectors are written to one file. A later
-production reads it (see the `hpge_impurity_model` path in [](setup.md)): its
-drift-time maps and pulse-shape libraries use the tuned profiles, and its
-detectors are selected by their presence in the file (see
-{ref}`hpge-modeling-criteria`).
+(impurity-model-file)=
+
+The tuned values of all the detectors are written to one file, together with the
+impurity profile the slope applies to: the crystal profile, or the default one
+(see {ref}`default-impurity-profile`), as used by the scan.
+
+```{code-block} yaml
+:caption: pars/hpge/impurity.yaml
+
+V05261B:
+  slope: 0.3 # dimensionless
+  depletion_voltage: 3200.0 # V
+  impurity_curve:
+    model: linear_boule # as in the crystal metadata
+    parameters:
+      a: 5.0
+      b: 0.1
+    detector_offset_in_mm: 85.0 # position of the p+ contact along the boule
+```
+
+A later production reads this file (see the `hpge_impurity_model` path in
+[](setup.md)): its drift-time maps and pulse-shape libraries use the tuned
+profiles, and its detectors are selected by their presence in the file (see
+{ref}`hpge-modeling-criteria`). When an entry has an `impurity_curve`, that
+profile is used, whatever the crystal metadata and the default-profile settings
+of the later production. The tuned slope and depletion voltage therefore keep
+their meaning when the crystal metadata changes. Entries without an
+`impurity_curve`, written by older versions of the tuning, use the profile of
+the crystal metadata.
 
 :::{note}
 

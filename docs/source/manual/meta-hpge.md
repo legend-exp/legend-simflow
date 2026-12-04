@@ -123,6 +123,58 @@ how far above its depletion voltage a detector must be operated to get a
 pulse-shape model (see {ref}`hpge-modeling-criteria`). It is not used when the
 production uses tuned impurity profiles, nor in the impurity tuning itself.
 
+(default-impurity-profile)=
+
+### Impurity profile of the simulation
+
+The pulse-shape simulation needs the impurity profile of each crystal. It is
+taken from the first of these sources that applies to the detector:
+
+1. the tuned impurity model (`paths.hpge_impurity_model`, see
+   {ref}`impurity model file <impurity-model-file>`), if the entry of the
+   detector has an `impurity_curve`. The crystal metadata and the settings below
+   are then ignored for this detector;
+2. the crystal metadata (`hardware/detectors/germanium/crystals/`), if its
+   profile is usable (see below);
+3. `default_impurity_curve`, if `use_default_impurity_curve` is `true` (default
+   `false`). A warning names each such detector in the log of the simulation
+   job.
+
+The crystal profile of a detector is _usable_ when all of the following hold:
+
+- the crystal file exists;
+- it has an `impurity_curve`;
+- it has an entry under `slices` for the slice the detector was cut from
+  (`production.slice` in the detector metadata);
+- neither `slices[slice].status` nor `impurity_measurements.status` is
+  `invalid`. A missing `status` counts as valid.
+
+With `use_default_impurity_curve: false`, detectors without a crystal file or
+without an `impurity_curve` are not modelled (unless the tuned impurity model
+gives their profile), and a crystal profile marked `invalid` is still used.
+
+In every case the tuned impurity model, when given, also scales the gradient of
+the profile by its `slope` and sets the depletion voltage.
+
+`default_impurity_curve` is only the starting impurity profile. The overall
+density is always rescaled to match the depletion voltage or in-situ
+observables. The default is:
+
+```{code-block} yaml
+:caption: pars/{experiment}/geds/modeling/settings.yaml
+
+use_default_impurity_curve: false
+default_impurity_curve:
+  model: linear_boule
+  parameters:
+    a: 5.0
+    b: 0.1
+```
+
+`model` and `parameters` are as in the `impurity_curve` of the crystal metadata.
+The boule origin is placed at the top face of the detector (the face opposite
+the p+ contact).
+
 (skip-metadata-dir)=
 
 ## Skip list

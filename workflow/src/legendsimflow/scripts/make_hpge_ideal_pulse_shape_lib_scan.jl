@@ -82,7 +82,11 @@ Command line arguments:
 
 A single LH5 file holding one group named after the detector, laid out as an
 SSD scan grid. The layout, its `grid_info` group and the numbering of the scan
-points are specified in `legendsimflow.psl.validate_ssd_scan_grid`.
+points are specified in `legendsimflow.psl.validate_ssd_scan_grid`. Next to
+`grid_info`, the group holds `impurity_curve`, the impurity curve the slopes
+apply to: `model` and `parameters` as in the `impurity_curve` of the crystal
+metadata, and `detector_offset_in_mm`, the position of the p+ contact along the
+boule in mm.
 
 Each scan point `psl_scan/slope_i/dep_j` holds:
 
@@ -147,6 +151,13 @@ function main()
         help = "Path to scan settings YAML file (optional; built-in defaults used if absent or missing)"
         default = nothing
     end
+    @add_arg_table s begin
+        "--default-impurity-curve"
+        help = "Impurity curve used when the crystal metadata has none: a crystal-metadata model followed by its parameters, e.g. `linear_boule a=5 b=0.1` (optional)"
+        arg_type = String
+        nargs = '*'
+        default = String[]
+    end
     parsed_args = parse_args(s)
 
     det = parsed_args["detector"]
@@ -161,7 +172,8 @@ function main()
     raw_opv = parsed_args["opv"]
     opv_val = isnothing(raw_opv) ? nothing : parse(T, raw_opv)
 
-    meta, xtal, opv_val = load_detector_metadata(meta_path, det, opv_val)
+    meta, xtal, opv_val =
+        load_detector_metadata(meta_path, det, opv_val, default_impurity_curve = parsed_args["default-impurity-curve"])
 
     grid_size = parsed_args["grid-size-in-mm"] / 1000.0
     ref_limits = parsed_args["refinement-limits"]
@@ -254,6 +266,15 @@ function main()
             dep_step = step(depv_shifts)
         )
 
+        # the impurity curve the slopes apply to, stored with the tuning result
+        f["$det/impurity_curve"] = (
+            model = base_xtal.impurity_curve.model,
+            detector_offset_in_mm = Float64(
+                base_xtal.slices[Symbol(meta.production.slice)].detector_offset_in_mm
+            ),
+            parameters = (; (Symbol(k) => Float64(v) for (k, v) in base_xtal.impurity_curve.parameters)...)
+        )
+
         # writing point by point leaves every group above a point without a
         # datatype attribute, which makes the file unreadable as LH5. Label them
         # by hand: only the field names go into the attribute
@@ -263,7 +284,7 @@ function main()
             setdatatype!(f.data_store["$det/psl_scan/slope_$sidx"], NamedTuple{dep_names})
         end
         setdatatype!(f.data_store["$det/psl_scan"], NamedTuple{slope_names})
-        setdatatype!(f.data_store[det], NamedTuple{(:psl_scan, :grid_info)})
+        setdatatype!(f.data_store[det], NamedTuple{(:psl_scan, :grid_info, :impurity_curve)})
         return time_write += time() - t0
     end
 

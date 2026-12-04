@@ -42,6 +42,16 @@ _ssd_scan_grid_size = _impurity_settings.ssd.grid_size_in_mm
 if _ssd_scan_grid_size is None:
     _ssd_scan_grid_size = _ssd.grid_size_in_mm
 
+# impurity curve for HPGes without one in the crystal metadata
+_modeling = get_par_settings(config, "modeling")
+_default_impurity_opt = ""
+if _modeling.use_default_impurity_curve:
+    _default_curve = _modeling.default_impurity_curve
+    _default_impurity_opt = "--default-impurity-curve " + " ".join(
+        [_default_curve.model]
+        + [f"{k}={v}" for k, v in _default_curve.parameters.items()]
+    )
+
 
 def smk_curr_mwa(wildcards):
     return utils.lookup_curr_mw_pars(
@@ -144,9 +154,10 @@ def smk_hpge_psd_simulation_inputs(wildcards):
     diode = _m / f"hardware/detectors/germanium/diodes/{wildcards.hpge_detector}.yaml"
     crystal = _m / f"hardware/detectors/germanium/crystals/{crystal_name}.yaml"
 
+    # without a crystal file the default impurity curve is used
     return {
         "detdb_file": diode,
-        "crydb_file": crystal,
+        "crydb_file": crystal if crystal.is_file() else [],
         "_dummy": rules._init_julia_env.output,
     }
 
@@ -184,6 +195,7 @@ rule build_hpge_drift_time_map:
     params:
         metadata_path=_hpge_metadata,
         ssd_opts=f"{_ssd_opts} --grid-size-in-mm {_ssd.grid_size_in_mm}",
+        default_impurity_curve=_default_impurity_opt,
     output:
         dtmap_file=patterns.output_dtmap_filename(config),
         info_file=patterns.output_dtmap_info_filename(config),
@@ -200,6 +212,7 @@ rule build_hpge_drift_time_map:
         "    --compute-drift-time"
         "    --metadata {params.metadata_path}"
         "    {params.ssd_opts}"
+        "    {params.default_impurity_curve}"
         f"   {_impurity_opt}"
         "    --opv {wildcards.hpge_voltage}"
         "    --output-file {output.dtmap_file}"
@@ -309,6 +322,7 @@ rule build_hpge_pulse_shape_library:
     params:
         metadata_path=_hpge_metadata,
         ssd_opts=f"{_ssd_opts} --grid-size-in-mm {_ssd.grid_size_in_mm}",
+        default_impurity_curve=_default_impurity_opt,
     output:
         patterns.output_ideal_psl_filename(config),
     log:
@@ -323,6 +337,7 @@ rule build_hpge_pulse_shape_library:
         "    --detector {wildcards.hpge_detector}"
         "    --metadata {params.metadata_path}"
         "    {params.ssd_opts}"
+        "    {params.default_impurity_curve}"
         f"   {_impurity_opt}"
         "    --opv {wildcards.hpge_voltage}"
         "    --output-file {output} &> {log}"
@@ -646,7 +661,8 @@ rule build_hpge_psl_scan:
     impurity-tuning settings, if set, otherwise the one of the SSD settings.
     The output LH5 file holds, under the detector group, one ideal library per
     grid point and the grid description, in the format checked by
-    {func}`legendsimflow.psl.validate_ssd_scan_grid`.
+    {func}`legendsimflow.psl.validate_ssd_scan_grid`, and the impurity curve
+    the slopes apply to (`impurity_curve`).
 
     Uses wildcard `hpge_detector`.
     """
@@ -662,6 +678,7 @@ rule build_hpge_psl_scan:
         metadata_path=_hpge_metadata,
         opv=smk_hpge_single_voltage,
         ssd_opts=f"{_ssd_opts} --grid-size-in-mm {_ssd_scan_grid_size}",
+        default_impurity_curve=_default_impurity_opt,
     output:
         patterns.output_psl_scan_filename(config),
     log:
@@ -677,6 +694,7 @@ rule build_hpge_psl_scan:
         "    --detector {wildcards.hpge_detector}"
         "    --metadata {params.metadata_path}"
         "    {params.ssd_opts}"
+        "    {params.default_impurity_curve}"
         "    --scan-settings {input.scan_settings}"
         "    --opv {params.opv}"
         "    --output-file {output} &> {log}"
@@ -816,7 +834,7 @@ rule extract_hpge_impurity_models:
     Simflow configuration file, each holding a single run in its `runlist`
     (hit-tier simconfig), which is the data it is compared to. The output YAML is keyed by detector
     and holds the best-fit `slope` (dimensionless) and `depletion_voltage`
-    (in V).
+    (in V), and the `impurity_curve` of the scan that the slope applies to.
 
     :::{warning}
     This rule does not have the relevant LEGEND-200 data files as input, since

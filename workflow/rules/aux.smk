@@ -233,6 +233,9 @@ checkpoint cache_modelable_hpges:
         min_voltage_above_depletion_in_V=get_par_settings(
             config, "modeling"
         ).min_voltage_above_depletion_in_V,
+        use_default_impurity_curve=get_par_settings(
+            config, "modeling"
+        ).use_default_impurity_curve,
     output:
         is_modelable=patterns.detinfo_filename(config, "is_modelable"),
         operational_voltage_in_V=patterns.detinfo_filename(
@@ -257,8 +260,7 @@ rule cache_detector_usabilities:
     Querying the metadata for detector usability can be slow and constitute
     the bottleneck in post-processing (``opt`` and ``hit`` tiers). This rule
     caches, under ``pars/detinfo/``, one file per flag (``usability.yaml``,
-    ``rawid.yaml``, ``psd_usability.yaml``,
-    ``crystal_metadata_usability.yaml``), each a mapping
+    ``rawid.yaml``, ``psd_usability.yaml``), each a mapping
     ``runid -> detector -> value``.
 
     The cache is rebuilt when the runs of the Simflow change, but not when the
@@ -277,9 +279,6 @@ rule cache_detector_usabilities:
         usability=patterns.detinfo_filename(config, "usability"),
         rawid=patterns.detinfo_filename(config, "rawid"),
         psd_usability=patterns.detinfo_filename(config, "psd_usability"),
-        crystal_metadata_usability=patterns.detinfo_filename(
-            config, "crystal_metadata_usability"
-        ),
     run:
         detinfo = aggregate.pivot_detinfo(
             aggregate.gen_list_of_all_usabilities(config).to_dict()
@@ -287,10 +286,6 @@ rule cache_detector_usabilities:
         dbetto.utils.write_dict(detinfo.get("usability", {}), output.usability)
         dbetto.utils.write_dict(detinfo.get("rawid", {}), output.rawid)
         dbetto.utils.write_dict(detinfo.get("psd_usability", {}), output.psd_usability)
-        dbetto.utils.write_dict(
-            detinfo.get("crystal_metadata_usability", {}),
-            output.crystal_metadata_usability,
-        )
 
 
 rule archive_plots:

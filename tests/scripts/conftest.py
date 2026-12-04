@@ -305,8 +305,8 @@ def legend_detector_usabilities_path(tmp_path_factory):
 
     Calls ``aggregate.gen_list_of_all_usabilities`` with the l200cfg01
     metadata (no remage or Julia required) and writes one YAML per flag
-    (``usability.yaml``, ``psd_usability.yaml``,
-    ``crystal_metadata_usability.yaml``). Returns the directory containing them.
+    (``usability.yaml``, ``rawid.yaml``, ``psd_usability.yaml``). Returns the
+    directory containing them.
     """
     out_dir = tmp_path_factory.mktemp("legend_detinfo")
     config_path = _l200_config(out_dir)
@@ -483,8 +483,6 @@ def legend_hit_path(
         str(legend_detector_usabilities_path / "usability.yaml"),
         "--psd-usability-file",
         str(legend_detector_usabilities_path / "psd_usability.yaml"),
-        "--crystal-metadata-usability-file",
-        str(legend_detector_usabilities_path / "crystal_metadata_usability.yaml"),
         "--simflow-config",
         str(config_path),
     ):

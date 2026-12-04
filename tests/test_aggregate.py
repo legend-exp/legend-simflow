@@ -213,7 +213,12 @@ def test_hpge_modeling_voltage_threshold_configurable(fresh_config, monkeypatch)
         agg,
         "get_par_settings",
         lambda _cfg, par: AttrsDict(
-            {"min_voltage_above_depletion_in_V": 300} if par == "modeling" else {}
+            {
+                "min_voltage_above_depletion_in_V": 300,
+                "use_default_impurity_curve": False,
+            }
+            if par == "modeling"
+            else {}
         ),
     )
     assert not agg.gen_hpge_modeling_status(config, runid)["V99000A"]["is_modelable"]
@@ -235,7 +240,12 @@ def test_hpge_modeling_with_impurity_model(fresh_config, monkeypatch, tmp_path):
         agg,
         "get_par_settings",
         lambda _cfg, par: AttrsDict(
-            {"min_voltage_above_depletion_in_V": 300} if par == "modeling" else {}
+            {
+                "min_voltage_above_depletion_in_V": 300,
+                "use_default_impurity_curve": False,
+            }
+            if par == "modeling"
+            else {}
         ),
     )
     impurity_file = tmp_path / "impurity.yaml"
@@ -250,6 +260,41 @@ def test_hpge_modeling_with_impurity_model(fresh_config, monkeypatch, tmp_path):
         {"V99000B": {"slope": 0.1, "depletion_voltage": 3000}}, impurity_file
     )
     assert not agg.gen_hpge_modeling_status(config, runid)["V99000A"]["is_modelable"]
+
+    # without crystal metadata, only an impurity curve in the model makes the
+    # detector modelable
+    monkeypatch.setattr(agg, "crystal_meta", lambda *_: None)
+    entry = {"slope": 0.1, "depletion_voltage": 3000}
+    dbetto.utils.write_dict({"V99000A": entry}, impurity_file)
+    assert not agg.gen_hpge_modeling_status(config, runid)["V99000A"]["is_modelable"]
+
+    curve = {
+        "model": "linear_boule",
+        "parameters": {"a": 5.0, "b": 0.1},
+        "detector_offset_in_mm": 80.0,
+    }
+    dbetto.utils.write_dict(
+        {"V99000A": entry | {"impurity_curve": curve}}, impurity_file
+    )
+    assert agg.gen_hpge_modeling_status(config, runid)["V99000A"]["is_modelable"]
+
+
+def test_hpge_without_impurity_curve(fresh_config, monkeypatch):
+    config = fresh_config
+    runid = "l200-p02-r000-phy"
+    monkeypatch.setattr(agg, "crystal_meta", lambda *_: None)
+
+    # by default, detectors without a curve are not modeled
+    assert not agg.gen_hpge_modeling_status(config, runid)["V99000A"]["is_modelable"]
+
+    modeling = agg.get_par_settings(config, "modeling")
+    modeling.use_default_impurity_curve = True
+    monkeypatch.setattr(
+        agg,
+        "get_par_settings",
+        lambda _cfg, par: modeling if par == "modeling" else AttrsDict({}),
+    )
+    assert agg.gen_hpge_modeling_status(config, runid)["V99000A"]["is_modelable"]
 
 
 def test_hpge_is_modelable_with_impurity_tuning(config):
@@ -497,13 +542,11 @@ def test_usability_harvesting(config):
             "usability": "on",
             "rawid": 1234568,
             "psd_usability": "valid",
-            "crystal_metadata_usability": "valid",
         },
         "B99000A": {
             "usability": "off",
             "rawid": 1234569,
             "psd_usability": "missing",
-            "crystal_metadata_usability": "valid",
         },
     }
 
@@ -633,8 +676,7 @@ def test_skip_list_all_hpges_reflects_exclusion(config):
 def test_pivot_detinfo_omits_flags_no_detector_carries():
     """Flags absent from every entry must not appear in the pivoted mapping.
 
-    ``psd_usability`` and ``crystal_metadata_usability`` are only set for HPGe
-    detectors, so an experiment without any (a LAr-only configuration) produces
+    ``psd_usability`` is only set for HPGe detectors, so an experiment without any (a LAr-only configuration) produces
     a mapping holding ``usability`` alone.  ``cache_detector_usabilities`` must
     therefore not index those keys unconditionally.
     """
