@@ -30,6 +30,10 @@ The decays of a detector are then placed uniformly, by area, on its surface
 (``--population hpge-surface``) or on the outer surface of its microshroud
 (``--population microshroud-surface``), the closed cylinder enclosing it.
 
+With ``--population hpge-surface --lar-region microshroud``, the LAr in the
+borehole of an ICPC detector can only reach the borehole walls: its share of the
+decays is placed on the borehole surfaces, the rest on the whole surface.
+
 The LAr volumes come from points sampled uniformly by remage in the LAr and the
 HPGe detectors inside the cylinders of the region. The exact volume of the HPGe
 detectors sets the absolute scale: the LAr volume is the HPGe volume times the
@@ -48,12 +52,13 @@ import awkward as ak
 import lh5
 import numpy as np
 import pyg4ometry
+import pygeomhpges
 import pygeomtools
 from dbetto import AttrsDict
 from lgdo import Array, Table
 from numpy.typing import NDArray
 from remage import remage_run
-from revertex import core, utils
+from revertex import core, sampling, utils
 from revertex.generators.surface import sample_hpge_surface
 
 from . import confine
@@ -115,6 +120,63 @@ def assign_lar_points(
     return closest, in_microshroud
 
 
+def get_borehole(meta: Mapping) -> AttrsDict | None:
+    """Borehole of an ICPC detector from its metadata, ``None`` if it has none.
+
+    Returns the radius at the bottom (``r_bottom``) and at the top (``r_top``)
+    of the borehole, and the heights of its bottom, of the start of its taper
+    and of its top (``z_bottom``, ``z_taper``, ``z_top``), in mm, in the
+    coordinates of the detector profile (pygeomhpges).
+    """
+    geom = meta["geometry"]
+    if meta["type"] != "icpc" or geom["borehole"]["depth_in_mm"] <= 0:
+        return None
+    bh, taper = geom["borehole"], geom["taper"]["borehole"]
+    height = geom["height_in_mm"]
+    return AttrsDict(
+        {
+            "r_bottom": bh["radius_in_mm"],
+            "r_top": bh["radius_in_mm"]
+            + taper["height_in_mm"] * np.tan(np.radians(taper["angle_in_deg"])),
+            "z_bottom": height - bh["depth_in_mm"],
+            "z_taper": height - taper["height_in_mm"],
+            "z_top": height,
+        }
+    )
+
+
+def is_in_borehole(
+    rho: NDArray, z: NDArray, borehole: Mapping[str, float], tol: float = 0
+) -> NDArray[np.bool_]:
+    """Whether points (radius `rho` and height `z`, mm) are in the borehole, within `tol`."""
+    b = borehole
+    slope = (b["r_top"] - b["r_bottom"]) / max(b["z_top"] - b["z_taper"], 1e-12)
+    radius = b["r_bottom"] + slope * np.clip(z - b["z_taper"], 0, None)
+    return (z >= b["z_bottom"] - tol) & (z <= b["z_top"] + tol) & (rho <= radius + tol)
+
+
+def sample_hpge_segments(
+    n: int,
+    hpge: pygeomhpges.HPGe,
+    indices: NDArray[np.int64],
+    rng: np.random.Generator,
+) -> NDArray:
+    """Sample `n` points uniformly, by area, on some segments of the HPGe profile.
+
+    The positions are in the coordinates of the detector (mm). Same method as
+    the surface generator of revertex, which only selects by surface type.
+    """
+    areas = hpge.surface_area(indices).magnitude
+    sides = rng.choice(indices, size=n, p=areas / areas.sum())
+    s1, s2 = pygeomhpges.utils.get_line_segments(*hpge.get_profile())
+    frac = sampling.sample_proportional_radius(
+        s1[sides, 0], s2[sides, 0], size=n, seed=int(rng.integers(2**31 - 1))
+    )
+    rz = s1[sides] + (s2[sides] - s1[sides]) * frac[:, None]
+    phi = rng.uniform(0, 2 * np.pi, n)
+    return np.column_stack([rz[:, 0] * np.cos(phi), rz[:, 0] * np.sin(phi), rz[:, 1]])
+
+
 def sample_cylinder_surface(
     n: int, cylinder: Mapping[str, float], rng: np.random.Generator
 ) -> NDArray:
@@ -155,8 +217,11 @@ def sample_lar_volumes(
     -------
     For each HPGe detector of the geometry: ``uid``, the LAr ``volume`` and
     its statistical ``volume_error`` (mm³) and the number of LAr points
-    attributed to it (``n_points``). The detector objects (``hpges``,
-    pygeomhpges) and positions (``positions``), and the ``microshrouds``
+    attributed to it (``n_points``). The same for the part of these points in
+    the borehole of the detector (``volume_borehole``,
+    ``volume_borehole_error``, ``n_points_borehole``). The detector objects
+    (``hpges``, pygeomhpges), positions (``positions``) and boreholes
+    (``boreholes``, see :func:`get_borehole`), and the ``microshrouds``
     cylinders, are also returned.
     """
     reg = pyg4ometry.gdml.Reader(str(gdml)).getRegistry()
@@ -270,6 +335,17 @@ def sample_lar_volumes(
         owner = np.where(in_micro < 0, closest, -1)
 
     counts = np.bincount(owner[owner >= 0], minlength=len(names))
+
+    # the metadata gives the borehole of every detector class, unlike pygeomhpges
+    boreholes = {
+        d: get_borehole(pygeomtools.get_sensvol_metadata(reg, d)) for d in names
+    }
+    counts_borehole = np.zeros(len(names), dtype=np.int64)
+    for i, d in enumerate(names):
+        if boreholes[d] is not None:
+            local = lar[owner == i] - np.asarray(positions[d], dtype=float)
+            rho = np.hypot(local[:, 0], local[:, 1])
+            counts_borehole[i] = is_in_borehole(rho, local[:, 2], boreholes[d]).sum()
     log.info(
         "%d points: %d in the HPGe detectors, %d in the LAr, %d of them in the region",
         len(xyz),
@@ -288,9 +364,15 @@ def sample_lar_volumes(
             * mm3_per_point
             * np.sqrt(1 / np.maximum(counts, 1) + 1 / n_ge),
             "n_points": counts,
+            "volume_borehole": counts_borehole * mm3_per_point,
+            "volume_borehole_error": counts_borehole
+            * mm3_per_point
+            * np.sqrt(1 / np.maximum(counts_borehole, 1) + 1 / n_ge),
+            "n_points_borehole": counts_borehole,
             "names": names,
             "hpges": hpges,
             "positions": positions,
+            "boreholes": boreholes,
             "microshrouds": microshrouds,
         }
     )
@@ -341,6 +423,16 @@ def cli(args: list[str] | None = None) -> None:
     if args.population == "microshroud-surface" and args.surface_type is not None:
         parser.error("--surface-type applies to hpge-surface only")
 
+    # the LAr in the boreholes goes to the borehole walls
+    split_borehole = (
+        args.population == "hpge-surface" and args.lar_region == "microshroud"
+    )
+    if split_borehole and args.surface_type not in (None, "nplus"):
+        parser.error(
+            "with --lar-region microshroud, part of the decays are on the borehole "
+            "walls (n+): --surface-type must be nplus or left out"
+        )
+
     lar = sample_lar_volumes(
         args.gdml, args.lar_region, args.n_lar_points, rng, Path(args.out_file).parent
     )
@@ -359,10 +451,34 @@ def cli(args: list[str] | None = None) -> None:
         msg = f"no LAr in the region {args.lar_region!r} for the population {args.population!r}"
         raise RuntimeError(msg)
 
-    n_vertices = rng.multinomial(args.n_events, weight / weight.sum())
+    weight_borehole = lar.volume_borehole if split_borehole else np.zeros_like(weight)
+    # one share for the borehole of each detector, one for the rest of its LAr
+    n_split = rng.multinomial(
+        args.n_events,
+        np.column_stack([weight - weight_borehole, weight_borehole]).ravel()
+        / weight.sum(),
+    ).reshape(-1, 2)
+    n_vertices = n_split.sum(axis=1)
+    n_vertices_borehole = n_split[:, 1]
 
     pos = []
-    for d, n in zip(lar.names, n_vertices, strict=True):
+    for d, n, n_bh in zip(lar.names, n_split[:, 0], n_vertices_borehole, strict=True):
+        if n_bh > 0:
+            hpge = lar.hpges[d]
+            r, z = (np.asarray(a, dtype=float) for a in hpge.get_profile())
+            s1, s2 = pygeomhpges.utils.get_line_segments(r, z)
+            mid = (s1 + s2) / 2
+            indices = np.flatnonzero(
+                is_in_borehole(mid[:, 0], mid[:, 1], lar.boreholes[d], tol=1e-6)
+                & (hpge.surface_area().magnitude > 0)
+            )
+            if len(indices) == 0:
+                msg = f"{d}: no surface of the detector profile lies in its borehole"
+                raise RuntimeError(msg)
+            pos.append(
+                sample_hpge_segments(int(n_bh), hpge, indices, rng)
+                + np.asarray(lar.positions[d], dtype=float)
+            )
         if n == 0:
             continue
         if args.population == "hpge-surface":
@@ -400,4 +516,14 @@ def cli(args: list[str] | None = None) -> None:
         },
         attrs={"population": args.population, "lar_region": args.lar_region},
     )
+    if split_borehole:
+        volumes.add_field(
+            "lar_volume_borehole",
+            Array(lar.volume_borehole / 1e3, attrs={"units": "cm^3"}),
+        )
+        volumes.add_field(
+            "lar_volume_borehole_error",
+            Array(lar.volume_borehole_error / 1e3, attrs={"units": "cm^3"}),
+        )
+        volumes.add_field("n_vertices_borehole", Array(n_vertices_borehole))
     lh5.write(volumes, "vtx/lar_volumes", args.out_file, wo_mode="append")

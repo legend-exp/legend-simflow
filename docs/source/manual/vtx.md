@@ -51,6 +51,16 @@ The decays of each detector are then placed uniformly, by area, on its surface
 cylinder enclosing it. With `microshroud-surface`, the LAr closest to a detector
 without microshroud gets no decays.
 
+With `--population hpge-surface --lar-region microshroud`, the LAr in the
+borehole of an ICPC detector is part of the LAr of that detector, but ⁴²K formed
+there can only reach the borehole walls. The share of the decays from this LAr
+is placed on the borehole surfaces (the walls and the bottom, all n⁺), the share
+from the rest of the LAr on the whole surface of the detector. The borehole is
+taken from the detector metadata (`geometry.borehole` and
+`geometry.taper.borehole`), which describes it for every detector class.
+`--surface-type` must then be `nplus` or left out. The other combinations of
+options do not separate the borehole.
+
 The volumes are computed in each `vtx` job. _remage_ samples points uniformly in
 the LAr and in the HPGe detectors inside the cylinders of the region
 (`--n-lar-points`, 10⁶ by default, about one minute). The exact volume of these
@@ -68,6 +78,14 @@ one row per HPGe detector:
 | `lar_volume_error` | cm³   | its statistical uncertainty                                   |
 | `n_lar_points`     |       | the number of LAr points attributed to the detector           |
 | `n_vertices`       |       | the number of vertices placed on the surfaces of the detector |
+
+With `--population hpge-surface --lar-region microshroud`, the table also has:
+
+| Field                       | Units | Description                                                     |
+| --------------------------- | ----- | --------------------------------------------------------------- |
+| `lar_volume_borehole`       | cm³   | the part of `lar_volume` in the borehole of the detector        |
+| `lar_volume_borehole_error` | cm³   | its statistical uncertainty                                     |
+| `n_vertices_borehole`       |       | the part of `n_vertices` placed on the surfaces of the borehole |
 
 The table attributes `population` and `lar_region` record the options. As for
 all simulations, the pdfs are normalized to the number of simulated decays. To

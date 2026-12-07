@@ -3,6 +3,7 @@ from __future__ import annotations
 import lh5
 import numpy as np
 import pyg4ometry
+import pygeomhpges
 import pygeomtools
 import pytest
 
@@ -44,6 +45,70 @@ def test_sample_cylinder_surface():
     assert (rho[on_face & ~on_side] < 3 / np.sqrt(2)).mean() == pytest.approx(
         0.5, abs=0.02
     )
+
+
+def test_borehole():
+    meta = {
+        "type": "icpc",
+        "geometry": {
+            "height_in_mm": 80,
+            "borehole": {"radius_in_mm": 5, "depth_in_mm": 50},
+            "taper": {"borehole": {"angle_in_deg": 45, "height_in_mm": 10}},
+        },
+    }
+    bh = surface_vtx.get_borehole(meta)
+    assert bh.r_bottom == 5
+    assert bh.r_top == pytest.approx(15)
+    assert (bh.z_bottom, bh.z_taper, bh.z_top) == (30, 70, 80)
+
+    rho = np.array([4.9, 5.1, 5.1, 14.9, 4, 4])
+    z = np.array([50, 50, 72, 80, 29, 81])
+    assert surface_vtx.is_in_borehole(rho, z, bh).tolist() == [
+        True,
+        False,
+        True,
+        True,
+        False,
+        False,
+    ]
+
+    assert surface_vtx.get_borehole({"type": "bege", "geometry": {}}) is None
+    meta["geometry"]["borehole"]["depth_in_mm"] = 0
+    assert surface_vtx.get_borehole(meta) is None
+
+
+def test_sample_hpge_segments(test_generate_gdml_file):
+    reg = pyg4ometry.gdml.Reader(test_generate_gdml_file).getRegistry()
+    hpge = None
+    for d in pygeomtools.get_all_sensvols(reg):
+        meta = pygeomtools.get_sensvol_metadata(reg, d)
+        if meta is not None and meta.get("type") == "icpc":
+            hpge = pygeomhpges.make_hpge(meta, registry=None)
+            bh = surface_vtx.get_borehole(meta)
+            break
+    if hpge is None:
+        pytest.skip("no ICPC detector in the test geometry")
+
+    r, z = (np.asarray(a, dtype=float) for a in hpge.get_profile())
+    s1, s2 = pygeomhpges.utils.get_line_segments(r, z)
+    mid = (s1 + s2) / 2
+    indices = np.flatnonzero(
+        surface_vtx.is_in_borehole(mid[:, 0], mid[:, 1], bh, tol=1e-6)
+        & (hpge.surface_area().magnitude > 0)
+    )
+    assert len(indices) > 0
+
+    pos = surface_vtx.sample_hpge_segments(
+        50_000, hpge, indices, np.random.default_rng(1)
+    )
+    rho, zp = np.hypot(pos[:, 0], pos[:, 1]), pos[:, 2]
+    assert surface_vtx.is_in_borehole(rho, zp, bh, tol=1e-6).all()
+
+    # by area: the bottom of the borehole against its walls
+    area = hpge.surface_area(indices).magnitude
+    flat = s1[indices, 1] == s2[indices, 1]
+    on_bottom = np.isclose(zp, bh.z_bottom) & (rho < bh.r_bottom - 1e-6)
+    assert on_bottom.mean() == pytest.approx(area[flat].sum() / area.sum(), abs=0.01)
 
 
 def test_sample_lar_volumes_needs_microshrouds(test_generate_gdml_file):
@@ -97,11 +162,24 @@ def test_cli(test_generate_gdml_microshrouds, tmp_path, population, lar_region):
         n_events * volumes.lar_volume[with_micro] / volumes.lar_volume[with_micro].sum()
     )
     if lar_region == "microshroud":
+        # the borehole LAr is part of the LAr of the detector, its decays are
+        # on the borehole walls
+        assert {"lar_volume_borehole", "n_vertices_borehole"} <= set(volumes.columns)
+        assert np.all(volumes.lar_volume_borehole <= volumes.lar_volume)
+        bh = volumes.lar_volume_borehole > 0
+        assert bh.any()
+        frac = volumes.lar_volume_borehole[bh] / volumes.lar_volume[bh]
+        expected_bh = volumes.n_vertices[bh] * frac
+        var = volumes.n_vertices[bh] * frac * (1 - frac)
+        chi2_bh = ((volumes.n_vertices_borehole[bh] - expected_bh) ** 2 / var).sum()
+        assert chi2_bh / bh.sum() < 3
+
         # about 47 cm³ of LAr in each microshroud of the public geometry
         assert volumes.lar_volume[with_micro].mean() == pytest.approx(47, rel=0.1)
         chi2 = ((volumes.n_vertices[with_micro] - expected) ** 2 / expected).sum()
         assert chi2 / with_micro.sum() < 2
     else:
+        assert "n_vertices_borehole" not in volumes.columns
         # the LAr of the detectors without microshroud is left out
         assert volumes.n_vertices[~with_micro].sum() == 0
 
