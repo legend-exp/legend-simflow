@@ -122,7 +122,11 @@ def test_sample_lar_volumes_needs_microshrouds(test_generate_gdml_file):
 @pytest.mark.needs_remage
 @pytest.mark.parametrize(
     ("population", "lar_region"),
-    [("hpge-surface", "microshroud"), ("microshroud-surface", "between-shrouds")],
+    [
+        ("hpge-surface", "microshroud"),
+        ("hpge-surface", "minishroud"),
+        ("microshroud-surface", "between-shrouds"),
+    ],
 )
 def test_cli(test_generate_gdml_microshrouds, tmp_path, population, lar_region):
     out = tmp_path / "vtx.lh5"
@@ -161,10 +165,9 @@ def test_cli(test_generate_gdml_microshrouds, tmp_path, population, lar_region):
     expected = (
         n_events * volumes.lar_volume[with_micro] / volumes.lar_volume[with_micro].sum()
     )
-    if lar_region == "microshroud":
+    if population == "hpge-surface":
         # the borehole LAr is part of the LAr of the detector, its decays are
-        # on the borehole walls
-        assert {"lar_volume_borehole", "n_vertices_borehole"} <= set(volumes.columns)
+        # on the borehole surfaces
         assert np.all(volumes.lar_volume_borehole <= volumes.lar_volume)
         bh = volumes.lar_volume_borehole > 0
         assert bh.any()
@@ -173,13 +176,15 @@ def test_cli(test_generate_gdml_microshrouds, tmp_path, population, lar_region):
         var = volumes.n_vertices[bh] * frac * (1 - frac)
         chi2_bh = ((volumes.n_vertices_borehole[bh] - expected_bh) ** 2 / var).sum()
         assert chi2_bh / bh.sum() < 3
+    else:
+        assert "n_vertices_borehole" not in volumes.columns
 
+    if lar_region == "microshroud":
         # about 47 cm³ of LAr in each microshroud of the public geometry
         assert volumes.lar_volume[with_micro].mean() == pytest.approx(47, rel=0.1)
         chi2 = ((volumes.n_vertices[with_micro] - expected) ** 2 / expected).sum()
         assert chi2 / with_micro.sum() < 2
-    else:
-        assert "n_vertices_borehole" not in volumes.columns
+    elif lar_region == "between-shrouds":
         # the LAr of the detectors without microshroud is left out
         assert volumes.n_vertices[~with_micro].sum() == 0
 
@@ -187,6 +192,25 @@ def test_cli(test_generate_gdml_microshrouds, tmp_path, population, lar_region):
     assert pos.xloc.attrs["units"] == "mm"
     xyz = np.column_stack([pos[k].nda for k in ("xloc", "yloc", "zloc")])
     assert len(xyz) == n_events
+
+    if population == "hpge-surface":
+        # only the decays from the borehole LAr are on the borehole surfaces
+        for d, info in pygeomtools.get_all_sensvols(reg).items():
+            meta = pygeomtools.get_sensvol_metadata(reg, d)
+            if meta is None or meta.get("type") != "icpc":
+                continue
+            local = xyz - np.array(reg.physicalVolumeDict[d].position.eval())
+            on_bh = surface_vtx.is_in_borehole(
+                np.hypot(local[:, 0], local[:, 1]),
+                local[:, 2],
+                surface_vtx.get_borehole(meta),
+                tol=1e-6,
+            )
+            row = volumes.uid == info.uid
+            assert on_bh.sum() == volumes.n_vertices_borehole[row].item()
+
+    if lar_region == "minishroud":
+        return
 
     # the vertices are on or inside the cylinders of the microshrouds
     inside = np.zeros(len(xyz), dtype=bool)

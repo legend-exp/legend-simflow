@@ -51,15 +51,15 @@ The decays of each detector are then placed uniformly, by area, on its surface
 cylinder enclosing it. With `microshroud-surface`, the LAr closest to a detector
 without microshroud gets no decays.
 
-With `--population hpge-surface --lar-region microshroud`, the LAr in the
-borehole of an ICPC detector is part of the LAr of that detector, but ⁴²K formed
-there can only reach the borehole walls. The share of the decays from this LAr
-is placed on the borehole surfaces (the walls and the bottom, all n⁺), the share
-from the rest of the LAr on the whole surface of the detector. The borehole is
-taken from the detector metadata (`geometry.borehole` and
+With `--population hpge-surface`, the LAr in the borehole of an ICPC detector
+is part of the LAr of that detector in the regions `microshroud` and
+`minishroud`, and in `between-shrouds` for a detector without microshroud. ⁴²K
+formed there can only reach the borehole walls. The share of the decays from
+this LAr is placed on the borehole surfaces (the walls and the bottom, all n⁺),
+the share from the rest of the LAr on the other surfaces of the detector. The
+borehole is taken from the detector metadata (`geometry.borehole` and
 `geometry.taper.borehole`), which describes it for every detector class.
-`--surface-type` must then be `nplus` or left out. The other combinations of
-options do not separate the borehole.
+`--surface-type` must then be `nplus` or left out.
 
 The volumes are computed in each `vtx` job. _remage_ samples points uniformly in
 the LAr and in the HPGe detectors inside the cylinders of the region
@@ -79,7 +79,7 @@ one row per HPGe detector:
 | `n_lar_points`     |       | the number of LAr points attributed to the detector           |
 | `n_vertices`       |       | the number of vertices placed on the surfaces of the detector |
 
-With `--population hpge-surface --lar-region microshroud`, the table also has:
+With `--population hpge-surface`, the table also has:
 
 | Field                       | Units | Description                                                     |
 | --------------------------- | ----- | --------------------------------------------------------------- |

@@ -30,9 +30,10 @@ The decays of a detector are then placed uniformly, by area, on its surface
 (``--population hpge-surface``) or on the outer surface of its microshroud
 (``--population microshroud-surface``), the closed cylinder enclosing it.
 
-With ``--population hpge-surface --lar-region microshroud``, the LAr in the
-borehole of an ICPC detector can only reach the borehole walls: its share of the
-decays is placed on the borehole surfaces, the rest on the whole surface.
+With ``--population hpge-surface``, the LAr in the borehole of an ICPC
+detector can only reach the borehole walls: the share of the decays from this
+LAr is placed on the borehole surfaces, the share from the rest of the LAr on
+the other surfaces of the detector.
 
 The LAr volumes come from points sampled uniformly by remage in the LAr and the
 HPGe detectors inside the cylinders of the region. The exact volume of the HPGe
@@ -59,7 +60,6 @@ from lgdo import Array, Table
 from numpy.typing import NDArray
 from remage import remage_run
 from revertex import core, sampling, utils
-from revertex.generators.surface import sample_hpge_surface
 
 from . import confine
 
@@ -424,13 +424,11 @@ def cli(args: list[str] | None = None) -> None:
         parser.error("--surface-type applies to hpge-surface only")
 
     # the LAr in the boreholes goes to the borehole walls
-    split_borehole = (
-        args.population == "hpge-surface" and args.lar_region == "microshroud"
-    )
+    split_borehole = args.population == "hpge-surface"
     if split_borehole and args.surface_type not in (None, "nplus"):
         parser.error(
-            "with --lar-region microshroud, part of the decays are on the borehole "
-            "walls (n+): --surface-type must be nplus or left out"
+            "with hpge-surface, the decays from the borehole LAr are on the borehole "
+            "surfaces (n+): --surface-type must be nplus or left out"
         )
 
     lar = sample_lar_volumes(
@@ -463,36 +461,38 @@ def cli(args: list[str] | None = None) -> None:
 
     pos = []
     for d, n, n_bh in zip(lar.names, n_split[:, 0], n_vertices_borehole, strict=True):
-        if n_bh > 0:
-            hpge = lar.hpges[d]
-            r, z = (np.asarray(a, dtype=float) for a in hpge.get_profile())
-            s1, s2 = pygeomhpges.utils.get_line_segments(r, z)
-            mid = (s1 + s2) / 2
-            indices = np.flatnonzero(
-                is_in_borehole(mid[:, 0], mid[:, 1], lar.boreholes[d], tol=1e-6)
-                & (hpge.surface_area().magnitude > 0)
+        if n + n_bh == 0:
+            continue
+        if args.population == "microshroud-surface":
+            pos.append(sample_cylinder_surface(int(n), lar.microshrouds[d], rng))
+            continue
+
+        hpge = lar.hpges[d]
+        r, z = (np.asarray(a, dtype=float) for a in hpge.get_profile())
+        s1, s2 = pygeomhpges.utils.get_line_segments(r, z)
+        mid = (s1 + s2) / 2
+        has_area = hpge.surface_area().magnitude > 0
+        on_borehole = np.zeros(len(mid), dtype=bool)
+        if lar.boreholes[d] is not None:
+            on_borehole = has_area & is_in_borehole(
+                mid[:, 0], mid[:, 1], lar.boreholes[d], tol=1e-6
             )
-            if len(indices) == 0:
-                msg = f"{d}: no surface of the detector profile lies in its borehole"
+        on_rest = np.zeros(len(mid), dtype=bool)
+        on_rest[utils.get_surface_indices(hpge, args.surface_type)] = True
+        on_rest &= has_area & ~on_borehole
+
+        for n_share, on, what in ((n, on_rest, "outside"), (n_bh, on_borehole, "in")):
+            if n_share == 0:
+                continue
+            if not on.any():
+                msg = (
+                    f"{d}: no surface of the detector profile lies {what} its borehole"
+                )
                 raise RuntimeError(msg)
             pos.append(
-                sample_hpge_segments(int(n_bh), hpge, indices, rng)
+                sample_hpge_segments(int(n_share), hpge, np.flatnonzero(on), rng)
                 + np.asarray(lar.positions[d], dtype=float)
             )
-        if n == 0:
-            continue
-        if args.population == "hpge-surface":
-            pos.append(
-                sample_hpge_surface(
-                    int(n),
-                    seed=int(rng.integers(2**31 - 1)),
-                    hpges=lar.hpges[d],
-                    positions=lar.positions[d],
-                    surface_type=args.surface_type,
-                )
-            )
-        else:
-            pos.append(sample_cylinder_surface(int(n), lar.microshrouds[d], rng))
 
     # remage reads the vertices in order: mix the detectors
     pos = rng.permutation(np.concatenate(pos))
