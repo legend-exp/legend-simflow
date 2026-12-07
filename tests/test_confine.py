@@ -161,6 +161,45 @@ def test_is_in_minishroud(test_generate_gdml):
         confine.is_in_minishroud(x, y, z, reg, pattern="V**")
 
 
+def test_is_in_fiber_barrel(test_generate_gdml):
+    reg = test_generate_gdml
+    # radius, center and length of each barrel, from one straight fiber module
+    barrels = {}
+    for barrel in ("inner", "outer"):
+        name = next(
+            n
+            for n in confine._get_matching_volumes(
+                list(reg.physicalVolumeDict.keys()),
+                f"fiber_{barrel}_barrel_coating_tpb_*",
+            )
+            if "_bend" not in n
+        )
+        vol = reg.physicalVolumeDict[name]
+        tube = vol.logicalVolume.solid
+        barrels[barrel] = (
+            (float(tube.pRMin) + float(tube.pRMax)) / 2,
+            float(vol.position.eval()[2]),
+            float(tube.pDz),
+        )
+    r_in, z_in, length_in = barrels["inner"]
+    r_out = barrels["outer"][0]
+
+    # inside the inner barrel, between the barrels, outside both; above the
+    # inner barrel; an empty event
+    r_mid = (r_in + r_out) / 2
+    x = ak.Array([[r_in - 1, r_mid, r_out + 1], [0], []])
+    y = ak.Array([[0, 0, 0], [0], []])
+    z = ak.Array([[z_in, z_in, z_in], [z_in + length_in], []])
+
+    inside = confine.is_in_fiber_barrel(x, y, z, reg, barrel="inner")
+    assert inside.tolist() == [[True, False, False], [False], []]
+    inside = confine.is_in_fiber_barrel(x, y, z, reg, barrel="outer")
+    assert inside.tolist()[0] == [True, True, False]
+
+    with pytest.raises(ValueError):
+        confine.is_in_fiber_barrel(x, y, z, reg, barrel="middle")
+
+
 def test_is_in_borehole(test_generate_gdml, tmp_path):
     # the detector metadata is only in the registry read from a GDML file
     gdml_file = tmp_path / "geom.gdml"

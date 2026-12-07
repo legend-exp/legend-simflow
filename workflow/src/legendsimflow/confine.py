@@ -376,3 +376,76 @@ def is_in_borehole(
         inside |= hpge.is_inside_borehole(points_det)
 
     return ak.unflatten(inside, counts)
+
+
+def is_in_fiber_barrel(
+    xloc: ak.Array,
+    yloc: ak.Array,
+    zloc: ak.Array,
+    reg: pyg4ometry.geant4.Registry,
+    barrel: str,
+) -> ak.Array:
+    """Find the positions inside the inner or the outer barrel of SiPM fibers.
+
+    The barrel is taken as a cylinder around the z axis. Its radius is the mean
+    distance of the fiber centers from the axis. It reaches from the lowest to the
+    highest end of the straight fibers; the bends at the fiber ends are not
+    included. Both fiber models of the geometry work: single fibers (one box
+    per fiber) and modules (one tube segment per module).
+
+    Parameters
+    ----------
+    xloc, yloc, zloc
+        Global positions in mm, as arrays of the same jagged shape.
+    reg
+        The registry describing the geometry.
+    barrel
+        ``inner`` or ``outer``.
+
+    Returns
+    -------
+    Array of booleans with the shape of the positions, `True` where the position
+    is inside the barrel.
+
+    """
+    pattern = f"fiber_{barrel}_barrel_coating_tpb_*"
+    fibers = [
+        n
+        for n in _get_matching_volumes(list(reg.physicalVolumeDict.keys()), pattern)
+        if "_bend" not in n
+    ]
+    if len(fibers) == 0:
+        msg = f"no physical volumes matching pattern {pattern} found in the GDML!"
+        raise ValueError(msg)
+
+    def _val(v):
+        return float(v.eval()) if hasattr(v, "eval") else float(v)
+
+    radii, z_low, z_high = [], [], []
+    for f in fibers:
+        vol = reg.physicalVolumeDict[f]
+        solid = vol.logicalVolume.solid
+        pos = [_val(c) for c in vol.position.eval()]
+
+        # the full lengths: pZ of a Box, pDz of a pyg4ometry Tubs
+        if isinstance(solid, pyg4ometry.geant4.solid.Box):
+            radii.append(np.hypot(pos[0], pos[1]))
+            length = _val(solid.pZ)
+        elif isinstance(solid, pyg4ometry.geant4.solid.Tubs) and np.allclose(
+            pos[:2], 0
+        ):
+            radii.append((_val(solid.pRMin) + _val(solid.pRMax)) / 2)
+            length = _val(solid.pDz)
+        else:
+            msg = f"fiber volume '{f}' is neither a box nor a tube around the z axis"
+            raise ValueError(msg)
+        z_low.append(pos[2] - length / 2)
+        z_high.append(pos[2] + length / 2)
+
+    radius = np.mean(radii)
+
+    counts = ak.num(xloc, axis=-1)
+    x, y, z = (ak.to_numpy(ak.flatten(a)) for a in (xloc, yloc, zloc))
+    inside = (x**2 + y**2 < radius**2) & (z > min(z_low)) & (z < max(z_high))
+
+    return ak.unflatten(inside, counts)
