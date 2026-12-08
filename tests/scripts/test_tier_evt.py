@@ -595,3 +595,92 @@ def test_evt_script_cli_skip_both_raises(monkeypatch):
     )
     with pytest.raises(SystemExit):
         evt.main()
+
+
+@pytest.mark.needs_remage
+def test_evt_script_cli_store_energy_threshold(
+    tmp_path,
+    l200_config_factory,
+    monkeypatch,
+    legend_stp_path,
+    legend_opt_path,
+    legend_hit_path,
+    legend_simstat_part_path,
+    legend_detector_usabilities_path,
+):
+    config_path = l200_config_factory(
+        tmp_path, {"evt": {"geds_store_energy_thr_kev": float("-inf")}}
+    )
+
+    evt_file = tmp_path / "evt.lh5"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "evt",
+            "--stp-file",
+            str(legend_stp_path),
+            "--opt-file",
+            str(legend_opt_path),
+            "--hit-file",
+            str(legend_hit_path),
+            "--simstat-part-file",
+            str(legend_simstat_part_path),
+            "--usability-file",
+            str(legend_detector_usabilities_path / "usability.yaml"),
+            "--rawid-file",
+            str(legend_detector_usabilities_path / "rawid.yaml"),
+            "--jobid",
+            "0000",
+            "--evt-file",
+            str(evt_file),
+            "--simflow-config",
+            str(config_path),
+        ],
+    )
+    evt.main()
+
+    geds = lh5.read("evt/geds", evt_file).view_as("ak")
+    above_thr = geds.energy > 25
+    assert ak.any(~above_thr), "no hit below the 25 keV threshold was stored"
+    assert ak.all(ak.num(geds.surface.edep) == ak.num(geds.energy))
+
+    # the per-event fields count only the hits above the analysis threshold
+    assert ak.all(geds.multiplicity == ak.sum(above_thr, axis=-1))
+    esum = ak.sum(geds.energy[above_thr & geds.quality.is_good_channel], axis=-1)
+    assert np.allclose(geds.energy_sum, esum, rtol=1e-5)
+
+
+def test_evt_script_cli_store_energy_threshold_above_raises(
+    tmp_path, l200_config_factory, monkeypatch
+):
+    config_path = l200_config_factory(
+        tmp_path, {"evt": {"geds_store_energy_thr_kev": 30}}
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "evt",
+            "--stp-file",
+            "dummy_stp.lh5",
+            "--opt-file",
+            "dummy_opt.lh5",
+            "--hit-file",
+            "dummy_hit.lh5",
+            "--simstat-part-file",
+            "dummy_simstat.yaml",
+            "--usability-file",
+            "dummy_usability.yaml",
+            "--rawid-file",
+            "dummy_rawid.yaml",
+            "--jobid",
+            "0000",
+            "--evt-file",
+            str(tmp_path / "evt.lh5"),
+            "--simflow-config",
+            str(config_path),
+        ],
+    )
+    with pytest.raises(ValueError, match="geds_store_energy_thr_kev"):
+        evt.main()

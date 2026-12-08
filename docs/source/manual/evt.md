@@ -21,15 +21,17 @@ relative to the start of the simulated primary.
 
 ## HPGe detectors
 
-The event keeps the HPGe hits above the energy threshold of the data analysis
-(for LEGEND-200, 25 keV) in detectors that are not off in the run. Hits in
-detectors that are on and hits in detectors in anti-coincidence-only mode (AC)
-are both kept, and each hit records whether its detector is on. From these, the
-event gets:
+The event keeps the HPGe hits above a storage threshold in detectors that are
+not off in the run. By default the storage threshold is the energy threshold of
+the data analysis (for LEGEND-200, 25 keV). Hits in detectors that are on and
+hits in detectors in anti-coincidence-only mode (AC) are both kept, and each hit
+records whether its detector is on. From these, the event gets:
 
 - the energy and the PSD observables of each kept hit, as computed by `hit`;
-- the multiplicity, the number of kept hits, AC detectors included;
-- the energy sum, over the kept hits of the detectors that are on only.
+- the multiplicity, the number of kept hits above the analysis threshold, AC
+  detectors included;
+- the energy sum, over the kept hits above the analysis threshold, in the
+  detectors that are on only.
 
 An event without kept HPGe hits stays in the output, with multiplicity zero.
 
@@ -42,11 +44,13 @@ layer, for example another FCCD or dead layer fraction, with
 
 :::{warning}
 
-The hits are selected with the energy threshold computed with the nominal
-surface model. A hit below the threshold for the nominal model can pass it for a
-thinner FCCD, but it is missing from the event. Energies recomputed for another
-model are therefore biased near the threshold, and so is the multiplicity of the
-events.
+The hits are selected with their energy computed with the nominal surface model.
+A hit below the storage threshold for the nominal model can pass the analysis
+threshold for a thinner FCCD or a smaller dead layer fraction. With the default
+storage threshold it is missing from the event, and energies and multiplicities
+recomputed for such a model are biased near the threshold. Lower
+`geds_store_energy_thr_kev` (see {ref}`evt-tier-settings-meta`) to keep these
+hits; `-.inf` keeps all of them.
 
 :::
 

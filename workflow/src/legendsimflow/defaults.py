@@ -64,6 +64,7 @@ TIER_SETTINGS: dict = {
     "evt": {
         "skip_opt": False,
         "skip_hit": False,
+        "geds_store_energy_thr_kev": None,
         "add_random_coincidences": False,
         "random_coincidence_mode": "forced_trigger",
         "random_coincidence_runid": None,

@@ -225,15 +225,16 @@ data. An event without any `hit`-file hit has `NaN` in these fields.
 
 ### `geds/`
 
-The HPGe hits above `geds_energy_thr_kev` in detectors that are not off:
+The HPGe hits above `geds_store_energy_thr_kev` in detectors that are not off.
+This can include hits below the analysis threshold `geds_energy_thr_kev`:
 
 | Field                             | Type             | Units | Description                                                                                                   |
 | --------------------------------- | ---------------- | ----- | ------------------------------------------------------------------------------------------------------------- |
 | `energy`                          | list of floats   | keV   | the energy of each hit                                                                                        |
 | `rawid`                           | list of integers |       | the detector of each hit, by its identifier in the simulated geometry (see `detector_uids`)                   |
 | `hit_idx`                         | list of integers |       | the row of each hit in the `hit` file of the job                                                              |
-| `multiplicity`                    | integer          |       | the number of hits, AC detectors included                                                                     |
-| `energy_sum`                      | float            | keV   | the summed energy of the hits in detectors that are on                                                        |
+| `multiplicity`                    | integer          |       | the number of hits above `geds_energy_thr_kev`, AC detectors included                                         |
+| `energy_sum`                      | float            | keV   | the summed energy of the hits above `geds_energy_thr_kev` in detectors that are on                            |
 | `quality/is_good_channel`         | list of bools    |       | the detector of each hit is on (not AC)                                                                       |
 | `psd/is_good`                     | list of bools    |       | the PSD of the detector is valid in the data                                                                  |
 | `psd/is_valid_sim`                | list of bools    |       | the crystal metadata is good enough for the simulation                                                        |
@@ -261,7 +262,7 @@ whether it has light or not:
 
 | Field  | Type | Description                                                                                                    |
 | ------ | ---- | -------------------------------------------------------------------------------------------------------------- |
-| `geds` | bool | the event has at least one HPGe hit                                                                            |
+| `geds` | bool | the event has at least one HPGe hit above `geds_energy_thr_kev`                                                |
 | `spms` | bool | the LAr veto: the SiPM multiplicity or amplitude sum reaches its threshold (see {ref}`evt-tier-settings-meta`) |
 
 (cvt-tier)=

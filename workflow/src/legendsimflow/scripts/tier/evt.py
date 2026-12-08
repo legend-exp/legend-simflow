@@ -156,6 +156,15 @@ def main() -> None:
     metadata = config.metadata
     tier_evt_settings = get_tier_settings(config, "evt")
     geds_energy_thr_kev = None if skip_hit else tier_evt_settings.geds_energy_thr_kev
+    geds_store_energy_thr_kev = tier_evt_settings.geds_store_energy_thr_kev
+    if geds_store_energy_thr_kev is None:
+        geds_store_energy_thr_kev = geds_energy_thr_kev
+    elif not skip_hit and geds_store_energy_thr_kev > geds_energy_thr_kev:
+        msg = (
+            f"geds_store_energy_thr_kev ({geds_store_energy_thr_kev}) is above "
+            f"geds_energy_thr_kev ({geds_energy_thr_kev})"
+        )
+        raise ValueError(msg)
     spms_energy_thr_pe = tier_evt_settings.spms_energy_thr_pe
     lar_veto_multiplicity_thr = tier_evt_settings.lar_veto_multiplicity_thr
     lar_veto_energy_sum_pe_thr = tier_evt_settings.lar_veto_energy_sum_pe_thr
@@ -443,9 +452,11 @@ def main() -> None:
                 is_valid_sim = _read_hits(tcm, "hit", "is_valid_sim")
                 energy = _read_hits(tcm, "hit", "energy")
 
-                # we want to only store hits from events in ON and AC detectors and above
-                # our energy threshold
-                hitsel = (usability != OFF) & (energy > geds_energy_thr_kev)
+                # store the hits of ON and AC detectors above the storage threshold.
+                # The per-event fields count only the hits above the analysis
+                # threshold, as in the LEGEND-200 data
+                hitsel = (usability != OFF) & (energy > geds_store_energy_thr_kev)
+                above_thr = hitsel & (energy > geds_energy_thr_kev)
 
                 # we want to still be able to know which detectors are ON (and not AC)
                 out_table.add_field("geds/quality", Table(size=len(unified_tcm)))
@@ -465,7 +476,7 @@ def main() -> None:
                     "geds/energy_sum",
                     Array(
                         np.asarray(
-                            ak.sum(energy[hitsel & (usability == ON)], axis=-1),
+                            ak.sum(energy[above_thr & (usability == ON)], axis=-1),
                             dtype=np.float32,
                         ),
                         attrs={"units": "keV"},
@@ -604,7 +615,7 @@ def main() -> None:
                         )
 
                 # compute multiplicity
-                geds_multiplicity = ak.sum(hitsel, axis=-1)
+                geds_multiplicity = ak.sum(above_thr, axis=-1)
                 out_table.add_field("geds/multiplicity", Array(geds_multiplicity))
             else:
                 geds_multiplicity = ak.Array(np.zeros(len(unified_tcm), dtype=np.int64))

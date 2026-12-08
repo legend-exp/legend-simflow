@@ -170,7 +170,16 @@ buffer_len: "50*MB"
 
 `geds_energy_thr_kev` (required, unless `skip_hit`)
 
-: the HPGe energy threshold in keV; hits at or below it are left out.
+: the HPGe energy threshold of the analysis, in keV. The multiplicity, the
+energy sum and the coincidence flag of the event count only the hits above it.
+
+`geds_store_energy_thr_kev` (default `null`)
+
+: the HPGe energy threshold in keV for storing hits; hits at or below it are
+left out. `null` means `geds_energy_thr_kev`, and `-.inf` keeps all hits. It
+cannot be above `geds_energy_thr_kev`. With `morph_dead_layer` in the `pdf`
+settings, set it low enough that no hit below it can pass `geds_energy_thr_kev`
+in the dead-layer models of the grid (see [](evt.md)).
 
 `spms_energy_thr_pe` (required)
 

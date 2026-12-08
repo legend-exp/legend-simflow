@@ -78,6 +78,9 @@ not. The grid point with `fccd_sigma = 0` and the `dead_layer_fraction` of the
 `hit` settings gives the nominal histograms, when it is on the grid and the FCCD
 of every detector is in the allowed range.
 
+The grid can move a hit above the energy threshold only if the `evt` step stored
+it: see `geds_store_energy_thr_kev` in {ref}`evt-tier-settings-meta`.
+
 Each grid point holds a full set of histograms, about 50 kB each. Keep the
 number of grid points times the number of histograms small enough for the 2 GB
 memory of a job: the default grid has 231 points.
