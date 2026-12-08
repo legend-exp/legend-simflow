@@ -265,3 +265,37 @@ def test_get_microshroud_cylinders(test_generate_gdml, test_generate_gdml_micros
 
     with pytest.raises(ValueError):
         confine.get_lar_microshroud_confine_commands(test_generate_gdml)
+
+
+@pytest.mark.parametrize(
+    ("pieces", "error"),
+    [
+        ([("bottom", "box", (0, 0, 0), (0, 0, 0))], "is not a Tubs"),
+        ([("wall", "tubs", (0, 0, 0), (0.1, 0, 0))], "is rotated"),
+        (
+            [
+                ("wall", "tubs", (0, 0, 0), (0, 0, 0)),
+                ("top", "tubs", (1, 0, 30), (0, 0, 0)),
+            ],
+            "not on one axis",
+        ),
+    ],
+)
+def test_get_microshroud_cylinders_invalid(pieces, error):
+    g4 = pyg4ometry.geant4
+    reg = g4.Registry()
+    world = g4.LogicalVolume(
+        g4.solid.Box("world", 1000, 1000, 1000, reg), "G4_Galactic", "world", reg
+    )
+    reg.setWorld(world)
+    for piece, shape, pos, rot in pieces:
+        name = f"hpge_assembly_microshroud_pen_V00000A_{piece}"
+        if shape == "box":
+            solid = g4.solid.Box(name, 10, 10, 1, reg)
+        else:
+            solid = g4.solid.Tubs(name, 40, 41, 20, 0, 2 * np.pi, reg)
+        lv = g4.LogicalVolume(solid, "G4_Galactic", name, reg)
+        g4.PhysicalVolume(list(rot), list(pos), lv, name, world, reg)
+
+    with pytest.raises(ValueError, match=error):
+        confine.get_microshroud_cylinders(reg)

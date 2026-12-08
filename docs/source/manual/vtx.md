@@ -51,13 +51,13 @@ The decays of each detector are then placed uniformly, by area, on its surface
 cylinder enclosing it. With `microshroud-surface`, the LAr closest to a detector
 without microshroud gets no decays.
 
-With `--population hpge-surface`, the LAr in the borehole of an ICPC detector
-is part of the LAr of that detector in the regions `microshroud` and
-`minishroud`, and in `between-shrouds` for a detector without microshroud. ⁴²K
-formed there can only reach the borehole walls. The share of the decays from
-this LAr is placed on the borehole surfaces (the walls and the bottom, all n⁺),
-the share from the rest of the LAr on the other surfaces of the detector. The
-borehole is taken from the detector metadata (`geometry.borehole` and
+With `--population hpge-surface`, the LAr in the borehole of an ICPC detector is
+part of the LAr of that detector in the regions `microshroud` and `minishroud`,
+and in `between-shrouds` for a detector without microshroud. ⁴²K formed there
+can only reach the borehole walls. The share of the decays from this LAr is
+placed on the borehole surfaces (the walls and the bottom, all n⁺), the share
+from the rest of the LAr on the other surfaces of the detector. The borehole is
+taken from the detector metadata (`geometry.borehole` and
 `geometry.taper.borehole`), which describes it for every detector class.
 `--surface-type` must then be `nplus` or left out.
 

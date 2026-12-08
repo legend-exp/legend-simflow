@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import sys
+import types
+
 import lh5
 import numpy as np
 import pyg4ometry
 import pygeomhpges
 import pygeomtools
 import pytest
+from lgdo import Array, Table
 
 from legendsimflow import confine, surface_vtx
 
@@ -117,6 +121,125 @@ def test_sample_lar_volumes_needs_microshrouds(test_generate_gdml_file):
             surface_vtx.sample_lar_volumes(
                 test_generate_gdml_file, region, 100, np.random.default_rng()
             )
+
+
+@pytest.fixture
+def fake_remage(monkeypatch, test_generate_gdml_microshrouds):
+    """Replace remage: the LAr points are uniform in the microshroud cylinders, widened by `margin` mm."""
+    reg = pyg4ometry.gdml.Reader(test_generate_gdml_microshrouds).getRegistry()
+    cylinders = list(confine.get_microshroud_cylinders(reg).values())
+
+    def install(margin):
+        def remage_run(macro, output, **_):
+            n = int(next(m for m in macro if m.startswith("/run/beamOn")).split()[1])
+            rng = np.random.default_rng(1)
+            c = [cylinders[i] for i in rng.integers(len(cylinders), size=n)]
+            r = np.array([x.r for x in c]) + margin
+            rho, phi = r * np.sqrt(rng.random(n)), 2 * np.pi * rng.random(n)
+            z_low = np.array([x.z_low for x in c]) - margin
+            z_high = np.array([x.z_high for x in c]) + margin
+            xyz = {
+                "xloc": np.array([x.x for x in c]) + rho * np.cos(phi),
+                "yloc": np.array([x.y for x in c]) + rho * np.sin(phi),
+                "zloc": z_low + (z_high - z_low) * rng.random(n),
+            }
+            vtx = Table({k: Array(v, attrs={"units": "mm"}) for k, v in xyz.items()})
+            lh5.write(vtx, "vtx", output)
+
+        monkeypatch.setitem(
+            sys.modules, "remage", types.SimpleNamespace(remage_run=remage_run)
+        )
+
+    return install
+
+
+def _run_cli(gdml, out, population, lar_region, n_events=2_000, extra=()):
+    surface_vtx.cli(
+        [
+            "--gdml",
+            str(gdml),
+            "--out-file",
+            str(out),
+            "--n-events",
+            str(n_events),
+            "--population",
+            population,
+            "--lar-region",
+            lar_region,
+            "--n-lar-points",
+            "2e4",
+            "--seed",
+            "1",
+            *extra,
+        ]
+    )
+
+
+@pytest.mark.parametrize(
+    ("population", "lar_region"),
+    [
+        ("hpge-surface", "microshroud"),
+        ("hpge-surface", "minishroud"),
+        ("microshroud-surface", "between-shrouds"),
+    ],
+)
+def test_cli_fake_remage(
+    fake_remage, test_generate_gdml_microshrouds, tmp_path, population, lar_region
+):
+    fake_remage(margin=5)
+    out = tmp_path / "vtx.lh5"
+    _run_cli(test_generate_gdml_microshrouds, out, population, lar_region)
+
+    volumes = lh5.read("vtx/lar_volumes", out).view_as("pd")
+    assert volumes.n_vertices.sum() == 2_000
+    assert (volumes.lar_volume > 0).any()
+    assert ("n_vertices_borehole" in volumes.columns) == (population == "hpge-surface")
+    assert len(lh5.read("vtx/pos", out).xloc) == 2_000
+
+
+def test_cli_no_lar(fake_remage, test_generate_gdml_microshrouds, tmp_path):
+    # all the LAr points inside the microshrouds: none between the shrouds
+    fake_remage(margin=-1)
+    with pytest.raises(RuntimeError, match="no LAr in the region"):
+        _run_cli(
+            test_generate_gdml_microshrouds,
+            tmp_path / "vtx.lh5",
+            "microshroud-surface",
+            "between-shrouds",
+        )
+
+
+def test_cli_no_point_test(
+    fake_remage, monkeypatch, test_generate_gdml_microshrouds, tmp_path
+):
+    fake_remage(margin=5)
+
+    def no_point_test(self, coords, tol=1e-11):
+        raise NotImplementedError
+
+    monkeypatch.setattr(pygeomhpges.HPGe, "is_inside", no_point_test)
+    with pytest.raises(ValueError, match="no HPGe detector lies entirely"):
+        _run_cli(
+            test_generate_gdml_microshrouds,
+            tmp_path / "vtx.lh5",
+            "hpge-surface",
+            "microshroud",
+        )
+
+
+@pytest.mark.parametrize(
+    ("population", "surface_type"),
+    [("microshroud-surface", "nplus"), ("hpge-surface", "pplus")],
+)
+def test_cli_surface_type(tmp_path, population, surface_type):
+    with pytest.raises(SystemExit):
+        _run_cli(
+            "geom.gdml",
+            tmp_path / "vtx.lh5",
+            population,
+            "microshroud",
+            extra=("--surface-type", surface_type),
+        )
 
 
 @pytest.mark.needs_remage

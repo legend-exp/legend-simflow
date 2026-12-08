@@ -58,7 +58,6 @@ import pygeomtools
 from dbetto import AttrsDict
 from lgdo import Array, Table
 from numpy.typing import NDArray
-from remage import remage_run
 from revertex import core, sampling, utils
 
 from . import confine
@@ -289,6 +288,9 @@ def sample_lar_volumes(
 
     lines += ["/RMG/Generator/Confinement/FirstSamplingVolume Geometrical"]
     lines += [f"/RMG/Generator/Confinement/Physical/AddVolume {d}" for d in inside]
+
+    # remage is only in the pixi environment, not in the pip installation
+    from remage import remage_run  # noqa: PLC0415
 
     with tempfile.TemporaryDirectory(dir=work_dir) as tmp:
         out = Path(tmp) / "lar-points.lh5"
