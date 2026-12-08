@@ -3,6 +3,18 @@
 V00001A:
   slope: 0.5
   depletion_voltage: 3000.0
+  impurity_curve:
+    model: linear_boule
+    parameters:
+      a: 5.0
+      b: 0.1
+    detector_offset_in_mm: 80.0
 V00001B:
   slope: -0.5
   depletion_voltage: 3050.0
+  impurity_curve:
+    model: linear_boule
+    parameters:
+      a: 5.0
+      b: 0.1
+    detector_offset_in_mm: 80.0

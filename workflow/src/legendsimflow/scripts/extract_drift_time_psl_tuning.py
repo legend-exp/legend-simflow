@@ -87,7 +87,7 @@ def main() -> None:
 
     The file also contains the ``grid_info`` structure with the grid definition, and a ``weight``
     scalar with the fraction of the total available MC statistics that were used for the output files.
-    The ``impurity_curve`` of the input scan, if present, is copied as it is.
+    The ``impurity_curve`` of the input scan is copied as it is.
     """
     parser = argparse.ArgumentParser(
         description="Compute event drift times over a scan of pulse-shape libraries."
@@ -351,14 +351,13 @@ def main() -> None:
     # write the grid definition
     lh5.write(grid_info, f"{det}/grid_info/", dt_file, wo_mode="append_column")
 
-    # pass on the impurity curve the slopes apply to (absent in older scans)
-    if f"{det}/impurity_curve" in lh5.ls(psl_file, f"{det}/"):
-        lh5.write(
-            lh5.read(f"{det}/impurity_curve", psl_file),
-            f"{det}/impurity_curve",
-            dt_file,
-            wo_mode="append_column",
-        )
+    # pass on the impurity curve the slopes apply to
+    lh5.write(
+        lh5.read(f"{det}/impurity_curve", psl_file),
+        f"{det}/impurity_curve",
+        dt_file,
+        wo_mode="append_column",
+    )
 
     is_valid = validate_ssd_scan_grid(dt_file, det)
     if not is_valid:

@@ -57,7 +57,16 @@ def make_psl_scan(tmp_path):
     grid_info["dep_min"] = Scalar(500)
     grid_info["dep_step"] = Scalar(300 / 3)
 
-    output = {"psl_scan": Struct(out), "grid_info": Struct(grid_info)}
+    curve = {
+        "model": Scalar("linear_boule"),
+        "parameters": Struct({"a": Scalar(5.0), "b": Scalar(0.1)}),
+        "detector_offset_in_mm": Scalar(80.0),
+    }
+    output = {
+        "psl_scan": Struct(out),
+        "grid_info": Struct(grid_info),
+        "impurity_curve": Struct(curve),
+    }
 
     lh5.write(Struct(output), DETECTOR, ideal_psl, wo_mode="of")
 
@@ -115,6 +124,7 @@ def test_drift_time_cli(
     assert "psl_scan" in out
     assert "grid_info" in out
     assert "weight" in out
+    assert out.impurity_curve.detector_offset_in_mm.value == 80.0
 
     assert all(
         len(out.psl_scan[s][d].drift_time.view_as("ak"))

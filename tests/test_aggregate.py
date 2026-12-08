@@ -261,20 +261,10 @@ def test_hpge_modeling_with_impurity_model(fresh_config, monkeypatch, tmp_path):
     )
     assert not agg.gen_hpge_modeling_status(config, runid)["V99000A"]["is_modelable"]
 
-    # without crystal metadata, only an impurity curve in the model makes the
-    # detector modelable
+    # the impurity model provides the curve: the crystal metadata is not needed
     monkeypatch.setattr(agg, "crystal_meta", lambda *_: None)
-    entry = {"slope": 0.1, "depletion_voltage": 3000}
-    dbetto.utils.write_dict({"V99000A": entry}, impurity_file)
-    assert not agg.gen_hpge_modeling_status(config, runid)["V99000A"]["is_modelable"]
-
-    curve = {
-        "model": "linear_boule",
-        "parameters": {"a": 5.0, "b": 0.1},
-        "detector_offset_in_mm": 80.0,
-    }
     dbetto.utils.write_dict(
-        {"V99000A": entry | {"impurity_curve": curve}}, impurity_file
+        {"V99000A": {"slope": 0.1, "depletion_voltage": 3000}}, impurity_file
     )
     assert agg.gen_hpge_modeling_status(config, runid)["V99000A"]["is_modelable"]
 

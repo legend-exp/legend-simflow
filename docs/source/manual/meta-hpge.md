@@ -131,9 +131,9 @@ The pulse-shape simulation needs the impurity profile of each crystal. It is
 taken from the first of these sources that applies to the detector:
 
 1. the tuned impurity model (`paths.hpge_impurity_model`, see
-   {ref}`impurity model file <impurity-model-file>`), if the entry of the
-   detector has an `impurity_curve`. The crystal metadata and the settings below
-   are then ignored for this detector;
+   {ref}`impurity model file <impurity-model-file>`), if it has an entry for the
+   detector. The crystal metadata and the settings below are then ignored for
+   this detector;
 2. the crystal metadata (`hardware/detectors/germanium/crystals/`), if its
    profile is usable (see below);
 3. `default_impurity_curve`, if `use_default_impurity_curve` is `true` (default
@@ -149,9 +149,8 @@ The crystal profile of a detector is _usable_ when all of the following hold:
 - neither `slices[slice].status` nor `impurity_measurements.status` is
   `invalid`. A missing `status` counts as valid.
 
-With `use_default_impurity_curve: false`, detectors without a crystal file or
-without an `impurity_curve` are not modelled (unless the tuned impurity model
-gives their profile), and a crystal profile marked `invalid` is still used.
+With `use_default_impurity_curve: false`, detectors without a usable crystal
+profile are not modelled, unless they have an entry in the tuned impurity model.
 
 In every case the tuned impurity model, when given, also scales the gradient of
 the profile by its `slope` and sets the depletion voltage.

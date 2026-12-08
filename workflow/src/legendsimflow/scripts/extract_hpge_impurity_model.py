@@ -315,15 +315,11 @@ def main() -> None:
 
             # find the best fit
 
+            curve = lh5.read(f"{det}/impurity_curve", drift_time_files[0])
             out[det] = {
                 "slope": float(best_slope),
                 "depletion_voltage": float(best_dep),
-            }
-
-            # the impurity curve the slope applies to (absent in older scans)
-            if f"{det}/impurity_curve" in lh5.ls(drift_time_files[0], f"{det}/"):
-                curve = lh5.read(f"{det}/impurity_curve", drift_time_files[0])
-                out[det]["impurity_curve"] = {
+                "impurity_curve": {
                     "model": curve["model"].value.decode(),
                     "parameters": {
                         k: float(v.value) for k, v in curve["parameters"].items()
@@ -331,7 +327,8 @@ def main() -> None:
                     "detector_offset_in_mm": float(
                         curve["detector_offset_in_mm"].value
                     ),
-                }
+                },
+            }
 
     dbetto.utils.write_dict(out, args.pars_file)
 

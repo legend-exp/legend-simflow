@@ -148,12 +148,10 @@ V05261B:
 A later production reads this file (see the `hpge_impurity_model` path in
 [](setup.md)): its drift-time maps and pulse-shape libraries use the tuned
 profiles, and its detectors are selected by their presence in the file (see
-{ref}`hpge-modeling-criteria`). When an entry has an `impurity_curve`, that
-profile is used, whatever the crystal metadata and the default-profile settings
-of the later production. The tuned slope and depletion voltage therefore keep
-their meaning when the crystal metadata changes. Entries without an
-`impurity_curve`, written by older versions of the tuning, use the profile of
-the crystal metadata.
+{ref}`hpge-modeling-criteria`). The `impurity_curve` of each entry is used,
+whatever the crystal metadata and the default-profile settings of the later
+production. The tuned slope and depletion voltage therefore keep their meaning
+when the crystal metadata changes.
 
 :::{note}
 

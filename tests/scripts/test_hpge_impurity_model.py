@@ -77,6 +77,14 @@ def make_sim_drift_time(tmp_path):
         }
     )
     lh5.write(grid_info, "V03422A/grid_info", sim_file, wo_mode="append_column")
+    curve = Struct(
+        {
+            "model": Scalar("linear_boule"),
+            "parameters": Struct({"a": Scalar(5.0), "b": Scalar(0.1)}),
+            "detector_offset_in_mm": Scalar(80.0),
+        }
+    )
+    lh5.write(curve, "V03422A/impurity_curve", sim_file, wo_mode="append_column")
     return sim_file
 
 
@@ -141,3 +149,8 @@ def test_hpge_impurity_cli_with_data(
     assert DETECTOR in pars
     assert "slope" in pars[DETECTOR]
     assert "depletion_voltage" in pars[DETECTOR]
+    assert pars[DETECTOR]["impurity_curve"] == {
+        "model": "linear_boule",
+        "parameters": {"a": 5.0, "b": 0.1},
+        "detector_offset_in_mm": 80.0,
+    }
