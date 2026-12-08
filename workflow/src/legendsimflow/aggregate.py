@@ -22,7 +22,6 @@ from pathlib import Path
 
 import dbetto
 from dbetto import AttrsDict
-from legendmeta.police import validate_dict_schema
 
 from . import SimflowConfig, patterns
 from .exceptions import SimflowConfigError
@@ -360,18 +359,19 @@ def _hpge_is_modelable(
     if use_default_impurity_curve:
         return True
 
-    # detectors without an impurity curve in the crystal metadata cannot be
-    # modeled
+    # detectors without a valid impurity curve in the crystal metadata cannot
+    # be modeled. Same criteria as load_crystal_metadata() in LegendSimflow.jl,
+    # a missing status counts as valid
     m = crystal_meta(config, diode)
-    return bool(
-        m is not None
-        and validate_dict_schema(
-            m,
-            {"impurity_curve": {"parameters": None}},
-            greedy=False,
-            typecheck=False,
-            verbose=False,
-        )
+    if m is None or "impurity_curve" not in m:
+        return False
+    try:
+        xslice = m.slices[diode.production.slice]
+    except (AttributeError, KeyError):
+        return False
+    return (
+        xslice.get("status") != "invalid"
+        and m.get("impurity_measurements", {}).get("status") != "invalid"
     )
 
 
@@ -398,9 +398,13 @@ def gen_hpge_modeling_status(
     A detector ``is_modelable`` when all of the following hold: it is ``ON``
     (i.e. not OFF or AC), it is not listed in the validity-based skip metadata
     ``simprod/config/pars/{experiment}/geds/skip/`` for `runid`, it has an
-    operational voltage, and its crystal metadata provides an impurity curve.
-    The last criterion is dropped when ``use_default_impurity_curve`` is set in
-    the ``modeling`` par settings: detectors without a curve then get the
+    operational voltage, and its crystal metadata provides a valid impurity
+    curve. A curve is valid when the crystal has an ``impurity_curve`` and an
+    entry in ``slices`` for the detector slice, and neither
+    ``slices[slice].status`` nor ``impurity_measurements.status`` is
+    ``invalid`` (a missing status counts as valid). The last criterion is
+    dropped when ``use_default_impurity_curve`` is set in the ``modeling`` par
+    settings: detectors without a valid curve then get the
     ``default_impurity_curve``.
     Further criteria depend on the ``tune_hpge_impurities_on_data`` hit-tier setting
     (default ``False``):

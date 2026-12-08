@@ -297,6 +297,38 @@ def test_hpge_without_impurity_curve(fresh_config, monkeypatch):
     assert agg.gen_hpge_modeling_status(config, runid)["V99000A"]["is_modelable"]
 
 
+@pytest.mark.parametrize(
+    ("change", "valid"),
+    [
+        ({}, True),
+        ({"slices": {"A": {"detector_offset_in_mm": 80}}}, True),
+        ({"slices": {"A": {"status": "invalid"}}}, False),
+        ({"slices": {"B": {"status": "valid"}}}, False),
+        ({"impurity_measurements": {"status": "invalid"}}, False),
+        ({"impurity_curve": None}, False),
+    ],
+)
+def test_hpge_is_modelable_crystal_curve_validity(config, monkeypatch, change, valid):
+    diode = config.metadata.hardware.detectors.germanium.diodes.V99000A
+    crystal = dict(agg.crystal_meta(config, diode)) | change
+    crystal = AttrsDict({k: v for k, v in crystal.items() if v is not None})
+    monkeypatch.setattr(agg, "crystal_meta", lambda *_: crystal)
+
+    kwargs = {
+        "usability": "on",
+        "skip": {},
+        "operational_voltage": 4200,
+        "tune_hpge_impurities_on_data": False,
+        "psd_usability": "valid",
+        "min_voltage_above_depletion": 100,
+    }
+    assert agg_mod._hpge_is_modelable(config, "V99000A", **kwargs) == valid
+    # the default curve replaces any invalid or missing crystal curve
+    assert agg_mod._hpge_is_modelable(
+        config, "V99000A", use_default_impurity_curve=True, **kwargs
+    )
+
+
 def test_hpge_is_modelable_with_impurity_tuning(config):
     kwargs = {
         "usability": "on",
