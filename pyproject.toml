@@ -56,7 +56,7 @@ dependencies = [
     "legend-lh5io >=0.2.4",
     "legend-pydataobj >=2",
     # FIXME: the pen-microshroud branch of the fork (hpge_microshrouds); revert before merge
-    "legend-pygeom-l200 @ git+https://github.com/lvarriano/legend-pygeom-l200.git@139a8d09d904146633242140f5731611fbcaa55f",
+    "legend-pygeom-l200 @ git+https://github.com/lvarriano/legend-pygeom-l200.git@8ca47b9497663b95c18ac1cfa0fc390aff4553f0",
     "legend-pygeom-l1000 >=0.6.2",
     "legend-pygeom-hades >=1.0.0",
     "legend-pygeom-tools >=0.8",
