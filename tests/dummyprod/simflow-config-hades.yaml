@@ -1,5 +1,5 @@
 experiment: hades
-metadata_repo: legend-metadata
+metadata_repo: hades-metadata
 
 # the HADES test stand: one detector in its cryostat, with a source on top
 make_steps:
@@ -10,8 +10,8 @@ paths:
   benchmarks: $_/generated-hades/benchmarks
   log: $_/generated-hades/log
 
-  metadata: $_/legend-metadata
-  config: $_/legend-metadata/simprod/config
+  metadata: $_/hades-metadata
+  config: $_/hades-metadata/simprod/config
 
   pars: $_/generated-hades/pars
   macros: $_/generated-hades/macros

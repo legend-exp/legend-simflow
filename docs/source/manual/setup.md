@@ -77,11 +77,11 @@ item such as `hit.myid` builds all listed steps up to `hit`. See
 
 `metadata_repo` (required)
 
-: `legend-metadata` or `legend1000-metadata`, the repository at
-`paths.metadata`. It selects the
-{class}`~legendmeta.legendmetadata.LegendMetadata` or
-{class}`~legendmeta.legend1000metadata.Legend1000Metadata` class to read the
-metadata.
+: `legend-metadata`, `legend1000-metadata` or `hades-metadata` (the HADES HPGe
+test stand), the repository at `paths.metadata`. It selects the
+{class}`~legendmeta.legendmetadata.LegendMetadata`,
+{class}`~legendmeta.legend1000metadata.Legend1000Metadata` or
+{class}`~legendmeta.hadesmetadata.HadesMetadata` class to read the metadata.
 
 `metadata_version`
 
@@ -115,15 +115,18 @@ as the HPGe energy resolution (see {ref}`par-collection-model`) and checked by
 
 `metadata` (input)
 
-: Clone of [legend-metadata](https://github.com/legend-exp/legend-metadata) or
-[legend1000-metadata](https://github.com/legend-exp/legend1000-metadata) (see
-`metadata_repo`). Cloned at runtime if missing.
+: Clone of [legend-metadata](https://github.com/legend-exp/legend-metadata),
+[legend1000-metadata](https://github.com/legend-exp/legend1000-metadata) or
+[hades-metadata](https://github.com/legend-exp/hades-metadata) (see
+`metadata_repo`). Cloned at runtime if missing. The geometry generator reads it
+through `LEGEND_METADATA`, `LEGEND1000_METADATA` and `HADES_METADATA`.
 
 `config` (input)
 
-: Clone of
-[legend-simflow-config](https://github.com/legend-exp/legend-simflow-config), a
-submodule of legend-metadata. Its content is described in {doc}`meta`.
+: The `simprod/config` folder of `paths.metadata`. In legend-metadata, this is
+the submodule
+[legend-simflow-config](https://github.com/legend-exp/legend-simflow-config).
+Its content is described in {doc}`meta`.
 
 `optical_maps.lar` (input)
 

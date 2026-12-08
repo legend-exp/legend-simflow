@@ -113,6 +113,7 @@ def render_geometry(config: SimflowConfig, geom_config: Mapping, output: str) ->
 
     os.environ["LEGEND_METADATA"] = str(config.paths.metadata)
     os.environ["LEGEND1000_METADATA"] = str(config.paths.metadata)
+    os.environ["HADES_METADATA"] = str(config.paths.metadata)
 
     # without XDG_RUNTIME_DIR, Mesa creates one shared per-user folder in /tmp,
     # and parallel rendering jobs fail when they create it at the same time

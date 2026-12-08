@@ -93,6 +93,7 @@ rule build_geom_gdml:
     shell:
         "LEGEND_METADATA={config.paths.metadata} "
         "LEGEND1000_METADATA={config.paths.metadata} "
+        "HADES_METADATA={config.paths.metadata} "
         "{params.executable} --verbose --config {input} -- {output} &> {log}"
 
 

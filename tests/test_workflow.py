@@ -192,10 +192,7 @@ def test_l1000_workflow():
 
 @pytest.mark.needs_remage
 @pytest.mark.skipif(shutil.which("remage") is None, reason="remage not installed")
-def test_hades_workflow(monkeypatch):
-    # legend-pygeom-hades reads the test stand and the runs from hades-metadata
-    monkeypatch.setenv("HADES_METADATA", str(dummyprod / "hades-metadata"))
-
+def test_hades_workflow():
     _run_workflow(dummyprod / "simflow-config-hades.yaml")
 
     generated = dummyprod / "generated-hades"

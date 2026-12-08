@@ -29,8 +29,8 @@
 - `simprod/config` of all tested experiments is committed here, in
   `tests/dummyprod/inputs/simprod/config`, because it changes often. The
   `dummyprod_testdata` fixture puts it next to the testdata hardware and
-  datasets, in `tests/dummyprod/legend-metadata` and
-  `tests/dummyprod/legend1000-metadata`
+  datasets, in `tests/dummyprod/legend-metadata`,
+  `tests/dummyprod/legend1000-metadata` and `tests/dummyprod/hades-metadata`
 - Large binary files referenced by the unit-test configs (e.g. optical maps) are
   gitignored. The autouse fixture `dummyprod_optmap` copies them from
   `legend_testdata` at the start of the session. Do not commit placeholder
@@ -68,12 +68,12 @@ environment: run them with `pixi run -e test <task>`. They all run in CI.
   - Optics use the combined map (`optmap_per_sipm: false`) of the LEGEND-200
     dummy optical map
 - `hades` (`test_hades_workflow`, `stp` tier only, task `test-hades-workflow`):
-  `legend-pygeom-hades` on mock `hades-metadata`, linked as
-  `tests/dummyprod/hades-metadata` and passed in `HADES_METADATA`. The test ICPC
-  `V99001A` in its cryostat on a static table, inside the lead castle, with a
-  source on top. The run named by `run_key` in the simconfig (Ba-133) sets
-  detector, table and source position. The HPGe record of `V99001A` is in mock
-  `legend-metadata`
+  `legend-pygeom-hades` on mock `hades-metadata`
+  (`metadata_repo: hades-metadata`). The test ICPC `V99001A` in its cryostat on
+  a static table, inside the lead castle, with a source on top. The run named by
+  `run_key` in the simconfig (Ba-133) sets detector, table and source position.
+  The HPGe record of `V99001A` is in mock `legend-metadata`, linked as
+  `hardware/detectors` of `tests/dummyprod/hades-metadata`
 
 Snakemake tracks which outputs are up to date: when only a later tier fails,
 there is no need to clean the output folder. Clean it fully once in a while to

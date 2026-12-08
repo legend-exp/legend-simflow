@@ -10,7 +10,7 @@ import lh5
 import numpy as np
 import pytest
 from dbetto import AttrsDict
-from legendmeta import Legend1000Metadata, LegendMetadata
+from legendmeta import HadesMetadata, Legend1000Metadata, LegendMetadata
 from lgdo import Array, Scalar, Struct, Table
 
 from legendsimflow import SimflowConfigError, hpge_pars, utils
@@ -777,6 +777,9 @@ def test_metadata_class():
 
     config = AttrsDict({"metadata_repo": "legend1000-metadata"})
     assert utils.metadata_class(config) is Legend1000Metadata
+
+    config = AttrsDict({"metadata_repo": "hades-metadata"})
+    assert utils.metadata_class(config) is HadesMetadata
 
     with pytest.raises(SimflowConfigError):
         utils.metadata_class(AttrsDict({"metadata_repo": "l1000"}))

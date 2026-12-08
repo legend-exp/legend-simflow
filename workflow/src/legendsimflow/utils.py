@@ -38,7 +38,12 @@ import numpy as np
 import yaml
 from dbetto import AttrsDict, TextDB
 from git.exc import GitCommandError
-from legendmeta import Legend1000Metadata, LegendMetadata, MetadataRepository
+from legendmeta import (
+    HadesMetadata,
+    Legend1000Metadata,
+    LegendMetadata,
+    MetadataRepository,
+)
 from numpy.typing import ArrayLike
 from reboost.hpge.psd import _current_pulse_model as current_pulse_model
 
@@ -269,8 +274,10 @@ def metadata_class(config: AttrsDict) -> type[MetadataRepository]:
         return LegendMetadata
     if repo == "legend1000-metadata":
         return Legend1000Metadata
+    if repo == "hades-metadata":
+        return HadesMetadata
 
-    msg = f"got {repo!r}, must be 'legend-metadata' or 'legend1000-metadata'"
+    msg = f"got {repo!r}, must be 'legend-metadata', 'legend1000-metadata' or 'hades-metadata'"
     raise SimflowConfigError(msg, "metadata_repo")
 
 
