@@ -307,7 +307,7 @@ def _hpge_is_modelable(
     tune_hpge_impurities_on_data: bool,
     psd_usability: str,
     min_voltage_above_depletion: int | None,
-    tuned_hpges: Mapping[str, Mapping] | None = None,
+    tuned_hpges: Iterable[str] | None = None,
     use_default_impurity_curve: bool = False,
 ) -> bool:
     """Whether the HPGe `name` is valid for drift-time-map modeling.
@@ -396,11 +396,8 @@ def gen_hpge_modeling_status(
     (i.e. not OFF or AC), it is not listed in the validity-based skip metadata
     ``simprod/config/pars/{experiment}/geds/skip/`` for `runid`, it has an
     operational voltage, and its crystal metadata provides a valid impurity
-    curve. A curve is valid when the crystal has an ``impurity_curve`` and an
-    entry in ``slices`` for the detector slice, and neither
-    ``slices[slice].status`` nor ``impurity_measurements.status`` is
-    ``invalid`` (a missing status counts as valid). The last criterion is
-    dropped when ``use_default_impurity_curve`` is set in the ``modeling`` par
+    curve (see :ref:`default-impurity-profile`). The last criterion is dropped
+    when ``use_default_impurity_curve`` is set in the ``modeling`` par
     settings: detectors without a valid curve then get the
     ``default_impurity_curve``.
     Further criteria depend on the ``tune_hpge_impurities_on_data`` hit-tier setting
@@ -440,7 +437,7 @@ def gen_hpge_modeling_status(
     tuned_hpges = None
     if not tune_hpge_impurities_on_data:
         if "hpge_impurity_model" in config.paths:
-            tuned_hpges = dbetto.utils.load_dict(config.paths.hpge_impurity_model)
+            tuned_hpges = set(dbetto.utils.load_dict(config.paths.hpge_impurity_model))
         else:
             min_voltage_above_depletion = modeling.min_voltage_above_depletion_in_V
 

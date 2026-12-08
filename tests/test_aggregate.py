@@ -698,9 +698,10 @@ def test_skip_list_all_hpges_reflects_exclusion(config):
 def test_pivot_detinfo_omits_flags_no_detector_carries():
     """Flags absent from every entry must not appear in the pivoted mapping.
 
-    ``psd_usability`` is only set for HPGe detectors, so an experiment without any (a LAr-only configuration) produces
-    a mapping holding ``usability`` alone.  ``cache_detector_usabilities`` must
-    therefore not index those keys unconditionally.
+    ``psd_usability`` is only set for HPGe detectors, so an experiment without
+    any (a LAr-only configuration) produces a mapping holding ``usability``
+    alone. ``cache_detector_usabilities`` must therefore not index those keys
+    unconditionally.
     """
     spms_only = {
         "l200-p13-r003-aph": {
