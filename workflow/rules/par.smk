@@ -42,7 +42,7 @@ _ssd_scan_grid_size = _impurity_settings.ssd.grid_size_in_mm
 if _ssd_scan_grid_size is None:
     _ssd_scan_grid_size = _ssd.grid_size_in_mm
 
-# impurity curve for HPGes without one in the crystal metadata
+# impurity curve for HPGes without a valid one in the crystal metadata
 _modeling = get_par_settings(config, "modeling")
 _default_impurity_opt = ""
 if _modeling.use_default_impurity_curve:
@@ -195,7 +195,8 @@ rule build_hpge_drift_time_map:
     params:
         metadata_path=_hpge_metadata,
         ssd_opts=f"{_ssd_opts} --grid-size-in-mm {_ssd.grid_size_in_mm}",
-        default_impurity_curve=_default_impurity_opt,
+        # the tuned impurity model provides the curve of all its detectors
+        default_impurity_curve="" if _impurity_model else _default_impurity_opt,
     output:
         dtmap_file=patterns.output_dtmap_filename(config),
         info_file=patterns.output_dtmap_info_filename(config),
@@ -322,7 +323,8 @@ rule build_hpge_pulse_shape_library:
     params:
         metadata_path=_hpge_metadata,
         ssd_opts=f"{_ssd_opts} --grid-size-in-mm {_ssd.grid_size_in_mm}",
-        default_impurity_curve=_default_impurity_opt,
+        # the tuned impurity model provides the curve of all its detectors
+        default_impurity_curve="" if _impurity_model else _default_impurity_opt,
     output:
         patterns.output_ideal_psl_filename(config),
     log:

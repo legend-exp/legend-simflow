@@ -388,6 +388,36 @@ def test_simulate_psd_toggles_dtmap_rules(tmp_path):
     assert on - off == STD_PSD_RULES
 
 
+@pytest.mark.parametrize(
+    ("configfile", "experiment", "expected"),
+    [
+        # sets paths.hpge_impurity_model
+        (l200_config, "l200cfg01", ""),
+        (default_config, "legend", "--default-impurity-curve linear_boule a=5.0 b=0.1"),
+    ],
+)
+def test_default_impurity_curve_option(tmp_path, configfile, experiment, expected):
+    cfg = overrides(
+        tmp_path,
+        make_steps=STEPS_TO_HIT,
+        experiment=experiment,
+        settings_by_tier={
+            "hit": {"simulate_psd": True, "tune_hpge_impurities_on_data": False}
+        },
+    )
+    modeling = Path(cfg["paths"]["config"]) / f"pars/{experiment}/geds/modeling"
+    modeling.mkdir(parents=True)
+    (modeling / "settings.yaml").write_text(
+        yaml.safe_dump({"use_default_impurity_curve": True})
+    )
+
+    dag = run_snakemake(configfile, cfg)
+    jobs = [j for j in dag.jobs if j.rule.name == "build_hpge_drift_time_map"]
+    assert jobs
+    for job in jobs:
+        assert job.params.default_impurity_curve == expected
+
+
 def test_tune_hpge_impurities_builds_tuning_chain(tmp_path):
     """The impurity fit resolves down to the scan simulations and the data.
 
