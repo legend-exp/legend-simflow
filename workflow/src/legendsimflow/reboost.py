@@ -497,11 +497,20 @@ def gauss_smear(arr_true: ak.Array, arr_reso: ak.Array) -> ak.Array:
 
     Samples from gaussian and shifts negative values to a fixed, tiny positive
     value.
+
+    A true value of exactly zero is not smeared and gives the same tiny positive
+    value. A hit with no energy deposited in the active volume of the detector
+    (all its steps in the fully dead layer) produces no signal. Smearing it with
+    the resolution at zero energy (about 2 keV FWHM) would create hits of a few
+    keV that cannot exist, and they would pass a low energy threshold.
     """
     arr_smear = reboost.math.gaussian_sample(
         arr_true,
         arr_reso,
     )
+
+    # no energy deposited in the active volume: no signal to smear
+    arr_smear = ak.where(arr_true == 0, np.finfo(float).tiny, arr_smear)
 
     # energy can't be negative as a result of smearing
     return ak.where((arr_smear <= 0) & (arr_true >= 0), np.finfo(float).tiny, arr_smear)

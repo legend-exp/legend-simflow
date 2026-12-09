@@ -248,6 +248,17 @@ def test_gauss_smear_zero_replaced_by_tiny():
     assert result[0] >= 0
 
 
+def test_gauss_smear_no_deposit_not_smeared():
+    # a hit with zero true energy (steps only in the dead layer) must stay at
+    # the tiny value, also with a resolution of about 2 keV FWHM
+    arr_true = ak.Array(np.zeros(10000))
+    arr_reso = ak.Array(np.full(10000, 0.87))
+
+    result = rutils.gauss_smear(arr_true, arr_reso)
+
+    assert ak.all(result == np.finfo(float).tiny)
+
+
 def test_get_rz_detector_origin_in_mm():
     # steps in metres, detector origin in millimetres
     chunk = ak.Array(
