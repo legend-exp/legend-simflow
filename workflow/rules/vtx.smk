@@ -2,6 +2,7 @@ import snakemake.io
 
 from legendsimflow import metadata as mutils
 from legendsimflow import patterns
+from legendsimflow import utils
 
 
 def smk_build_tier_vtx_shell_cmd(wildcards, input, output):
@@ -14,6 +15,7 @@ def smk_build_tier_vtx_shell_cmd(wildcards, input, output):
         GDML_FILE=input.geom,
         OUTPUT_FILE=output,
         N_EVENTS=n_events,
+        SEED=utils.string_to_remage_seed(str(output), seed=config.simflow_rng_seed),
     )
 
 

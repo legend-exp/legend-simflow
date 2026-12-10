@@ -185,10 +185,12 @@ subfolder (see {ref}`production` to archive them).
 
 `simflow_rng_seed` (default `0`)
 
-: Non-negative integer, combined with the output file name of each _remage_ job
-to compute its random seed (the `{SEED}` substitution, see
-{ref}`macro-templates-subst`). Jobs are therefore reproducible. Change it to
-simulate statistically independent events with the same configuration.
+: Non-negative integer, combined with the output file name of each _remage_ and
+vertex generation job to compute its random seed (the `{SEED}` substitution, see
+{ref}`macro-templates-subst` and {ref}`vtx-simconfig.yaml`). Jobs are therefore
+reproducible. Change it to simulate statistically independent events with the
+same configuration. (As the seed is derived from the file name, the vtx and stp
+files of the same job get different, but reproducible seeds.)
 
 `benchmark.enabled` (default `false`)
 

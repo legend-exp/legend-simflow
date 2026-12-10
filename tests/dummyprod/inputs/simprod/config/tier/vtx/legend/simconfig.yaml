@@ -1,6 +1,6 @@
 hpge_surface:
   command: >-
-    revertex hpge-surf-pos
+    revertex --seed {SEED} hpge-surf-pos
     --detectors [VBCP]*
     --surface-type nplus
     --gdml {GDML_FILE}

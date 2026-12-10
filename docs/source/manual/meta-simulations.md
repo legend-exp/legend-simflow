@@ -174,7 +174,7 @@ used by the `vtx` step (see [](vtx.md)), referenced from a simulation as
 
 hpge_surface:
   command: >-
-    revertex hpge-surf-pos --detectors "[VB]*" --surface-type nplus
+    revertex --seed {SEED} hpge-surf-pos --detectors "[VB]*" --surface-type nplus
     --gdml {GDML_FILE} --out-file {OUTPUT_FILE} --n-events {N_EVENTS}
   product: positions
 ```
@@ -182,9 +182,10 @@ hpge_surface:
 `command` (required)
 
 : the shell command that generates the vertices. The Simflow fills `{GDML_FILE}`
-(the geometry of the simulation), `{OUTPUT_FILE}` and `{N_EVENTS}` (the
-primaries per job of the simulation). Other braces in the command must be
-doubled, `{{...}}`, and shell patterns quoted.
+(the geometry of the simulation), `{OUTPUT_FILE}`, `{N_EVENTS}` (the primaries
+per job of the simulation) and `{SEED}` (the random seed of the job, computed
+from the name of its output file like the seed of the macro templates). Other
+braces in the command must be doubled, `{{...}}`, and shell patterns quoted.
 
 `product` (required)
 
