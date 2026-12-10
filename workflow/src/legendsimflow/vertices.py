@@ -30,8 +30,8 @@ def read_primaries(stp_file: str | Path) -> ak.Array | None:
     """Read the primary vertex and the primary particles of each simulated event.
 
     Reads the ``vtx`` and ``particles`` tables that remage writes in the `stp`
-    file. Returns one record per
-    simulated event, sorted by ``evtid``, with the fields that the file holds:
+    file. Returns one record per simulated event, sorted by ``evtid``, with the
+    fields that the file holds:
 
     - ``evtid``;
     - ``xloc``, ``yloc``, ``zloc``: the position of the primary vertex, in mm,
@@ -52,9 +52,7 @@ def read_primaries(stp_file: str | Path) -> ak.Array | None:
 
     fields = {}
     if "vtx" in tables:
-        vtx_fields = {
-            f.removeprefix("vtx/") for f in lh5.ls(stp_file, "vtx/")
-        }
+        vtx_fields = {f.removeprefix("vtx/") for f in lh5.ls(stp_file, "vtx/")}
         # without positions (/RMG/Output/Vertex/SkipPrimaryVertexOutput) the
         # vertex table is not useful
         if {"xloc", "yloc", "zloc"} <= vtx_fields:
@@ -66,7 +64,9 @@ def read_primaries(stp_file: str | Path) -> ak.Array | None:
 
             fields["evtid"] = evtid
             for name in ("xloc", "yloc", "zloc"):
-                pos = reboost.units.units_conv_ak(lh5.read(f"vtx/{name}", stp_file), "mm")
+                pos = reboost.units.units_conv_ak(
+                    lh5.read(f"vtx/{name}", stp_file), "mm"
+                )
                 fields[name] = ak.values_astype(pos[rows], np.float32)
             time = reboost.units.units_conv_ak(lh5.read("vtx/time", stp_file), "ns")
             fields["time"] = ak.values_astype(time[rows], np.float64)
@@ -81,7 +81,9 @@ def read_primaries(stp_file: str | Path) -> ak.Array | None:
 
         if "evtid" in fields:
             if not np.array_equal(evtid, fields["evtid"]):
-                msg = f"the vtx and particles tables in {stp_file} list different events"
+                msg = (
+                    f"the vtx and particles tables in {stp_file} list different events"
+                )
                 raise ValueError(msg)
         else:
             fields["evtid"] = evtid

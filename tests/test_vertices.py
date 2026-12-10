@@ -124,7 +124,9 @@ def test_primaries_follow_tcm_rows(tmp_path):
 
     evtid = vertices.read_evtid_by_tcm(stp, uids, 0, 5)
     assert evtid.tolist() == [0, 3, 5, 3, 7]
-    assert np.allclose(vertices.match_primaries(prim, evtid).xloc, [0, 300, 500, 300, 700])
+    assert np.allclose(
+        vertices.match_primaries(prim, evtid).xloc, [0, 300, 500, 300, 700]
+    )
 
     # a range of rows, as for a run partition or a chunk
     evtid = vertices.read_evtid_by_tcm(stp, uids, 2, 2)
