@@ -139,3 +139,69 @@ def test_primaries_follow_tcm_rows(tmp_path):
     evtid = vertices.read_evtid_by_tcm(stp, uids, 2, 2)
     assert evtid.tolist() == [5, 3]
     assert np.allclose(vertices.match_primaries(prim, evtid).xloc, [500, 300])
+
+
+def test_read_primaries_different_events(tmp_path):
+    stp = tmp_path / "stp.lh5"
+    _write_vtx(stp)
+    _write_table(
+        stp,
+        "particles",
+        {"evtid": ([0, 1], {}), "ekin": ([1.0, 2.0], {"units": "MeV"})},
+    )
+
+    with pytest.raises(ValueError, match="different events"):
+        vertices.read_primaries(stp)
+
+
+def test_build_vtx_table(tmp_path):
+    stp = tmp_path / "stp.lh5"
+    _write_table(stp, "stp/det1", {"evtid": ([2, 0, 1], {})})
+    tcm = Table(
+        {
+            "table_key": VectorOfVectors([[1], [1], [1]]),
+            "row_in_table": VectorOfVectors([[0], [1], [2]]),
+        }
+    )
+    lh5.write(tcm, "tcm", str(stp), wo_mode="append")
+    _write_vtx(stp)
+    _write_particles(stp)
+
+    prim = vertices.read_primaries(stp)
+    vtx = vertices.build_vtx_table(prim, stp, {1: "det1"}, 1, 2)
+
+    assert sorted(vtx.keys()) == ["energy", "time", "xloc", "yloc", "zloc"]
+    assert len(vtx) == 2
+    # rows 1 and 2 of the TCM: events 0 and 1
+    assert np.allclose(vtx.xloc.nda, [0, 100])
+    assert vtx.xloc.attrs["units"] == "mm"
+    assert vtx.time.attrs["units"] == "ns"
+    assert vtx.energy.attrs["units"] == "keV"
+    assert ak.to_list(vtx.energy.view_as("ak")) == [[2000], [1000, 500]]
+
+    # without the particles table there is no energy field
+    stp2 = tmp_path / "stp2.lh5"
+    _write_table(stp2, "stp/det1", {"evtid": ([2, 0, 1], {})})
+    lh5.write(tcm, "tcm", str(stp2), wo_mode="append")
+    _write_vtx(stp2)
+    vtx = vertices.build_vtx_table(
+        vertices.read_primaries(stp2), stp2, {1: "det1"}, 0, 3
+    )
+    assert sorted(vtx.keys()) == ["time", "xloc", "yloc", "zloc"]
+    assert np.allclose(vtx.xloc.nda, [200, 0, 100])
+
+
+def test_read_primaries_without_time(tmp_path):
+    stp = tmp_path / "stp.lh5"
+    _write_table(
+        stp,
+        "vtx",
+        {
+            "evtid": ([0], {}),
+            "xloc": ([0.1], {"units": "m"}),
+            "yloc": ([0.0], {"units": "m"}),
+            "zloc": ([0.0], {"units": "m"}),
+        },
+    )
+    prim = vertices.read_primaries(stp)
+    assert prim.fields == ["evtid", "xloc", "yloc", "zloc"]

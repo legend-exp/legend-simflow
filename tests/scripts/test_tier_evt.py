@@ -369,6 +369,38 @@ def test_evt_script_cli_without_vertices(
 
 
 @pytest.mark.needs_remage
+def test_evt_script_cli_store_vtx_off(
+    tmp_path,
+    l200_config_factory,
+    monkeypatch,
+    legend_stp_path,
+    legend_hit_path,
+    legend_simstat_part_path,
+    legend_detector_usabilities_path,
+):
+    """With store_vtx off, evt/vtx is not written."""
+    evt_file = tmp_path / "evt.lh5"
+    config_path = l200_config_factory(tmp_path, {"evt": {"store_vtx": False}})
+    monkeypatch.setattr(sys, "argv", [
+        "evt",
+        "--stp-file", str(legend_stp_path),
+        "--hit-file", str(legend_hit_path),
+        "--simstat-part-file", str(legend_simstat_part_path),
+        "--usability-file", str(legend_detector_usabilities_path / "usability.yaml"),
+        "--rawid-file", str(legend_detector_usabilities_path / "rawid.yaml"),
+        "--jobid", "0000",
+        "--evt-file", str(evt_file),
+        "--simflow-config", str(config_path),
+        "--skip-opt",
+    ])  # fmt: skip
+    evt.main()
+
+    evt_groups = lh5.ls(evt_file, "evt/")
+    assert "evt/geds" in evt_groups
+    assert "evt/vtx" not in evt_groups
+
+
+@pytest.mark.needs_remage
 def test_evt_script_cli_skip_hit(
     tmp_path,
     l200_config_factory,

@@ -302,12 +302,14 @@ def main() -> None:
 
     partitions = load_dict(simstat_part_file)[f"job_{args.jobid}"]
 
-    # the primary vertex of each simulated event, if stored in the stp file
-    with perf_block("read_primaries()"):
-        primaries = vertices.read_primaries(stp_file)
-    if primaries is None:
-        log.info("no primary vertex information in the stp file")
-    else:
+    # the primary vertex of each simulated event, from the stp file
+    primaries = None
+    if tier_evt_settings.store_vtx:
+        with perf_block("read_primaries()"):
+            primaries = vertices.read_primaries(stp_file)
+        if primaries is None:
+            log.warning("store_vtx is set, but the stp file has no vertex information")
+    if primaries is not None:
         msg = f"adding primary vertex fields: {primaries.fields[1:]}"
         log.info(msg)
         stp_uids = reboost.get_remage_detector_uids(stp_file)
@@ -753,30 +755,11 @@ def main() -> None:
             # primary vertex table
             # --------------------
             if primaries is not None:
-                out_table.add_field("vtx", Table(size=len(unified_tcm)))
-
-                with perf_block("match_primaries()"):
-                    evtid = vertices.read_evtid_by_tcm(
-                        stp_file, stp_uids, stp_tcm_row, len(unified_tcm)
+                with perf_block("build_vtx_table()"):
+                    vtx = vertices.build_vtx_table(
+                        primaries, stp_file, stp_uids, stp_tcm_row, len(unified_tcm)
                     )
-                    prim = vertices.match_primaries(primaries, evtid)
-
-                for field, units in (
-                    ("xloc", "mm"),
-                    ("yloc", "mm"),
-                    ("zloc", "mm"),
-                    ("time", "ns"),
-                ):
-                    if field in prim.fields:
-                        out_table.add_field(
-                            f"vtx/{field}",
-                            Array(prim[field].to_numpy(), attrs={"units": units}),
-                        )
-                if "energy" in prim.fields:
-                    out_table.add_field(
-                        "vtx/energy",
-                        VectorOfVectors(prim.energy, attrs={"units": "keV"}),
-                    )
+                out_table.add_field("vtx", vtx)
 
             stp_tcm_row += len(unified_tcm)
 

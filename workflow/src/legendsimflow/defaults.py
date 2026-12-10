@@ -69,6 +69,7 @@ TIER_SETTINGS: dict = {
         "random_coincidence_mode": "forced_trigger",
         "random_coincidence_runid": None,
         "max_events_per_chunk": 200_000,
+        "store_vtx": False,
     },
     "pdf": {
         "detector_groups": None,

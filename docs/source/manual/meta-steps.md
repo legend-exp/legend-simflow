@@ -218,6 +218,12 @@ run, with an entry for every run.
 : the largest number of events processed at once; it limits the memory and does
 not change the output.
 
+`store_vtx` (default `false`)
+
+: copy the primary vertex and the primary-particle energies of each event from
+the `stp` file into `evt/vtx` (see {ref}`evt-tier`). Fields missing from the
+`stp` file are left out, with a warning if there are none at all.
+
 (cvt-tier-settings)=
 
 ## `cvt`
