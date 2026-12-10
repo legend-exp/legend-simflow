@@ -262,6 +262,19 @@ whether it has light or not:
 | `geds` | bool | the event has at least one HPGe hit above `geds_energy_thr_kev`                                                |
 | `spms` | bool | the LAr veto: the SiPM multiplicity or amplitude sum reaches its threshold (see {ref}`evt-tier-settings-meta`) |
 
+### `vtx/`
+
+The primary vertex of the simulated event the event comes from, matched by
+`evtid`. Several events of the same primary (see [](evt.md)) get the same
+values. Present only if the `stp` file holds the vertex information of remage,
+and each field only if the `stp` file holds it:
+
+| Field                  | Type           | Units | Description                                                                                                                              |
+| ---------------------- | -------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `xloc`, `yloc`, `zloc` | float          | mm    | the position of the first primary vertex, in the coordinates of the simulated geometry                                                   |
+| `time`                 | float          | ns    | the time of the first primary vertex                                                                                                     |
+| `energy`               | list of floats | keV   | the kinetic energy of each primary particle, of all the primary vertices; with `/RMG/Output/Vertex/StorePrimaryParticleInformation` only |
+
 (cvt-tier)=
 
 ## `cvt` step

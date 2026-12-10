@@ -37,6 +37,8 @@ rule build_tier_evt:
       span of each run (see the `make_simstat_partition_file` rule);
     - fields from lower tiers are restructured into events;
     - new event-level fields are computed and stored in the output file;
+    - the primary vertex of each event, and the energies of the primary
+      particles, are added from the `stp` file as `vtx`, if present;
     - optionally, random-coincidence (RC) SiPM data from real evt files is
       added as `spms/rc_energy` and `spms/rc_time` (controlled by
       ``add_random_coincidences`` in ``tier/evt/{experiment}/settings.yaml``).
