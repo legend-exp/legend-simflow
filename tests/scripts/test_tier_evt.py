@@ -6,10 +6,45 @@ import awkward as ak
 import lh5
 import numpy as np
 import pytest
+import reboost
 import yaml
 
 from legendsimflow.exceptions import SimflowConfigError
 from legendsimflow.scripts.tier import evt, opt
+
+
+def _assert_vtx_follows_tcm(evt_file, stp_file) -> np.ndarray:
+    """Check that every evt row has the vertex of the simulated event of its TCM row.
+
+    The evtid of each row of the stp TCM is read from the stp table of its
+    first hit, and the expected vertex is the first vtx row with that evtid.
+    Returns the evtid of each row.
+    """
+    stp_file = str(stp_file)
+    tcm = lh5.read_as("tcm", stp_file, library="ak")
+    key = ak.to_numpy(ak.firsts(tcm.table_key))
+    row = ak.to_numpy(ak.firsts(tcm.row_in_table))
+    evtid = np.full(len(tcm), -1)
+    for uid, name in reboost.get_remage_detector_uids(stp_file).items():
+        sel = key == uid
+        if np.any(sel):
+            table_evtid = lh5.read_as(f"stp/{name}/evtid", stp_file, library="np")
+            evtid[sel] = table_evtid[row[sel]]
+    assert np.all(evtid >= 0)
+
+    stp_vtx = lh5.read_as("vtx", stp_file, library="ak")
+    vtx_evtid, first = np.unique(stp_vtx.evtid.to_numpy(), return_index=True)
+    idx = first[np.searchsorted(vtx_evtid, evtid)]
+    assert np.array_equal(vtx_evtid[np.searchsorted(vtx_evtid, evtid)], evtid)
+
+    evt_vtx = lh5.read_as("evt/vtx", str(evt_file), library="ak")
+    assert len(evt_vtx) == len(tcm)
+    for field in ("xloc", "yloc", "zloc"):
+        expected = 1000 * stp_vtx[field].to_numpy()[idx]
+        assert np.allclose(evt_vtx[field], expected, atol=1e-3), field
+    assert np.allclose(evt_vtx.time, stp_vtx.time.to_numpy()[idx])
+
+    return evtid
 
 
 @pytest.mark.needs_remage
@@ -209,6 +244,20 @@ def test_evt_script_cli(
         f"unexpected run values: {np.unique(run_vals)}"
     )
 
+    # primary vertex and particles, both stored by the test stp file. the two
+    # runs of the partition file make the TCM rows of the second run start at
+    # an offset
+    vtx = lh5.read("evt/vtx", evt_file)
+    assert set(vtx.keys()) == {"xloc", "yloc", "zloc", "time", "energy"}
+    assert vtx["xloc"].attrs["units"] == "mm"
+    assert vtx["energy"].attrs["units"] == "keV"
+    # one 2 MeV gamma per event
+    energy = vtx["energy"].view_as("ak")
+    assert ak.all(ak.num(energy) == 1)
+    assert np.allclose(ak.flatten(energy), 2000)
+    assert len(yaml.safe_load(legend_simstat_part_path.read_text())["job_0000"]) == 2
+    _assert_vtx_follows_tcm(evt_file, legend_stp_path)
+
 
 @pytest.mark.needs_remage
 def test_evt_script_cli_skip_opt(
@@ -249,6 +298,8 @@ def test_evt_script_cli_skip_opt(
         ],
     )
     evt.main()
+
+    _assert_vtx_follows_tcm(evt_file, legend_stp_path)
 
     assert evt_file.exists(), "evt output file was not created"
 
@@ -320,6 +371,9 @@ def test_evt_script_cli_skip_hit(
         ],
     )
     evt.main()
+
+    # the evtid of an event without SiPM light is not known from the opt file
+    _assert_vtx_follows_tcm(evt_file, legend_stp_path)
 
     assert evt_file.exists(), "evt output file was not created"
 
@@ -400,6 +454,12 @@ def test_evt_script_cli_skip_hit_tracked_photons(
         "--skip-hit",
     ])  # fmt: skip
     evt.main()
+
+    # the last photon row is a later time window of the event before it, so
+    # two TCM rows share the vertex of one simulated event
+    evtid = _assert_vtx_follows_tcm(evt_file, stp_file)
+    last_photon_evtid = lh5.read_as("stp/S002/evtid", stp_file, library="np")[-1]
+    assert np.sum(evtid == last_photon_evtid) >= 2
 
     # the trigger is the first SiPM hit, so the first photon is at 0 ns. a
     # photon below the amplitude threshold leaves the next one, 1 us later

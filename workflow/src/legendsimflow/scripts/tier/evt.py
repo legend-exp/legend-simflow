@@ -32,7 +32,7 @@ from dbetto.utils import load_dict
 from lgdo import Array, Scalar, Struct, Table, VectorOfVectors
 from snakemake_argparse_bridge import snakemake_compatible
 
-from legendsimflow import nersc, spms_pars, utils
+from legendsimflow import nersc, spms_pars, utils, vertices
 from legendsimflow.awkward import ak_by_channel, ak_isin
 from legendsimflow.exceptions import SimflowConfigError
 from legendsimflow.metadata import (
@@ -302,6 +302,16 @@ def main() -> None:
 
     partitions = load_dict(simstat_part_file)[f"job_{args.jobid}"]
 
+    # the primary vertex of each simulated event, if stored in the stp file
+    with perf_block("read_primaries()"):
+        primaries = vertices.read_primaries(stp_file)
+    if primaries is None:
+        log.info("no primary vertex information in the stp file")
+    else:
+        msg = f"adding primary vertex fields: {primaries.fields[1:]}"
+        log.info(msg)
+        stp_uids = reboost.get_remage_detector_uids(stp_file)
+
     # use write_safe on the first chunk to catch stale data from a failed retry
     evt_wo_mode = "write_safe"
 
@@ -393,6 +403,8 @@ def main() -> None:
         # the full SiPM fields: events with few TCM entries (e.g. in bulk HPGe
         # simulations) would otherwise make very large chunks
         it.buffer_len = min(it.buffer_len, tier_evt_settings.max_events_per_chunk)
+        # the evt TCM has the same rows as the stp TCM, in the same order
+        stp_tcm_row = evt_start
         for chunk in it:
             unified_tcm = chunk.view_as("ak")
             out_table = Table(size=len(unified_tcm))
@@ -737,6 +749,36 @@ def main() -> None:
                     energy_sum >= lar_veto_energy_sum_pe_thr
                 )
                 out_table.add_field("coincident/spms", Array(lar_veto))
+
+            # primary vertex table
+            # --------------------
+            if primaries is not None:
+                out_table.add_field("vtx", Table(size=len(unified_tcm)))
+
+                with perf_block("match_primaries()"):
+                    evtid = vertices.read_evtid_by_tcm(
+                        stp_file, stp_uids, stp_tcm_row, len(unified_tcm)
+                    )
+                    prim = vertices.match_primaries(primaries, evtid)
+
+                for field, units in (
+                    ("xloc", "mm"),
+                    ("yloc", "mm"),
+                    ("zloc", "mm"),
+                    ("time", "ns"),
+                ):
+                    if field in prim.fields:
+                        out_table.add_field(
+                            f"vtx/{field}",
+                            Array(prim[field].to_numpy(), attrs={"units": units}),
+                        )
+                if "energy" in prim.fields:
+                    out_table.add_field(
+                        "vtx/energy",
+                        VectorOfVectors(prim.energy, attrs={"units": "keV"}),
+                    )
+
+            stp_tcm_row += len(unified_tcm)
 
             # now write down
             with perf_block("write_chunk()"):

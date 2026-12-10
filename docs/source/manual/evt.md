@@ -19,6 +19,11 @@ any detector gives none.
 Each event records the identifier, period and run of its first hit, and its time
 relative to the start of the simulated primary.
 
+Each event also records the primary vertex of its simulated event, read from the
+`stp` file: the position and time of the vertex and, if remage stored them, the
+kinetic energies of the primary particles. For a radioactive decay the primary
+particle is the decaying nucleus, at rest, so its energy is zero.
+
 ## HPGe detectors
 
 The event keeps the HPGe hits above a storage threshold in detectors that are

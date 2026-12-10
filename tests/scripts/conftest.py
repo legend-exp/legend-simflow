@@ -95,6 +95,7 @@ def legend_stp_path(tmp_path_factory, legend_gdml_path):
         "/RMG/Output/Germanium/StoreSinglePrecisionPosition",
         "/RMG/Output/Germanium/StoreSinglePrecisionEnergy",
         "/RMG/Output/Vertex/StoreSinglePrecisionPosition",
+        "/RMG/Output/Vertex/StorePrimaryParticleInformation true",
         "/RMG/Output/Germanium/StoreTrackID true",
         "/RMG/Output/Germanium/EdepCutLow 1 eV",
         "/RMG/Generator/Select GPS",
