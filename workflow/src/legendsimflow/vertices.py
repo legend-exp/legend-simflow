@@ -24,6 +24,7 @@ import lh5
 import numpy as np
 import reboost
 import reboost.units
+from lgdo import Array, Table, VectorOfVectors
 
 
 def read_primaries(stp_file: str | Path) -> ak.Array | None:
@@ -68,8 +69,9 @@ def read_primaries(stp_file: str | Path) -> ak.Array | None:
                     lh5.read(f"vtx/{name}", stp_file), "mm"
                 )
                 fields[name] = ak.values_astype(pos[rows], np.float32)
-            time = reboost.units.units_conv_ak(lh5.read("vtx/time", stp_file), "ns")
-            fields["time"] = ak.values_astype(time[rows], np.float64)
+            if "time" in vtx_fields:
+                time = reboost.units.units_conv_ak(lh5.read("vtx/time", stp_file), "ns")
+                fields["time"] = ak.values_astype(time[rows], np.float64)
 
     if "particles" in tables:
         p_evtid = lh5.read_as("particles/evtid", stp_file, library="np")
@@ -138,3 +140,46 @@ def match_primaries(primaries: ak.Array, evtid: np.ndarray) -> ak.Array:
         raise ValueError(msg)
 
     return primaries[idx]
+
+
+def build_vtx_table(
+    primaries: ak.Array,
+    stp_file: str | Path,
+    uids: dict[int, str],
+    start_row: int,
+    n_rows: int,
+) -> Table:
+    """Build the ``vtx`` table of the events of a range of rows of the `stp` TCM.
+
+    Parameters
+    ----------
+    primaries
+        the output of :func:`read_primaries`.
+    stp_file
+        the `stp` file.
+    uids
+        the detector names by UID, from
+        :func:`reboost.utils.get_remage_detector_uids`.
+    start_row
+        the first TCM row.
+    n_rows
+        the number of TCM rows.
+    """
+    evtid = read_evtid_by_tcm(stp_file, uids, start_row, n_rows)
+    prim = match_primaries(primaries, evtid)
+
+    table = Table(size=n_rows)
+    for field, units in (
+        ("xloc", "mm"),
+        ("yloc", "mm"),
+        ("zloc", "mm"),
+        ("time", "ns"),
+    ):
+        if field in prim.fields:
+            table.add_field(
+                field, Array(prim[field].to_numpy(), attrs={"units": units})
+            )
+    if "energy" in prim.fields:
+        table.add_field("energy", VectorOfVectors(prim.energy, attrs={"units": "keV"}))
+
+    return table

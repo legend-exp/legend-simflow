@@ -264,10 +264,10 @@ whether it has light or not:
 
 ### `vtx/`
 
-The primary vertex of the simulated event the event comes from, matched by
+The primary vertex of the simulated event this event comes from, matched by
 `evtid`. Several events of the same primary (see [](evt.md)) get the same
-values. Present only if the `stp` file holds the vertex information of remage,
-and each field only if the `stp` file holds it:
+values. Present only with `store_vtx` (see {ref}`evt-tier-settings-meta`), and
+each field only if the `stp` file holds it:
 
 | Field                  | Type           | Units | Description                                                                                                                              |
 | ---------------------- | -------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------- |

@@ -6,3 +6,4 @@ lar_veto_energy_sum_pe_thr: 4
 buffer_len: 50*MB
 skip_opt: false
 skip_hit: false
+store_vtx: true
