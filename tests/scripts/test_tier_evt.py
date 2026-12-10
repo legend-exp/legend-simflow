@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import shutil
 import sys
 
 import awkward as ak
+import h5py
 import lh5
 import numpy as np
 import pytest
@@ -326,6 +328,44 @@ def test_evt_script_cli_skip_opt(
     assert "spms" not in coincident_fields, (
         f"'coincident/spms' should be absent when --skip-opt is set; got {coincident_fields}"
     )
+
+
+@pytest.mark.needs_remage
+def test_evt_script_cli_without_vertices(
+    tmp_path,
+    l200_config_factory,
+    monkeypatch,
+    legend_stp_path,
+    legend_hit_path,
+    legend_simstat_part_path,
+    legend_detector_usabilities_path,
+):
+    """Without vertex information in the stp file, evt/vtx is not written."""
+    # remage writes neither table with /RMG/Output/Vertex/SkipPrimaryVertexOutput
+    stp_file = tmp_path / "stp.lh5"
+    shutil.copy(legend_stp_path, stp_file)
+    with h5py.File(stp_file, "a") as f:
+        del f["vtx"]
+        del f["particles"]
+
+    evt_file = tmp_path / "evt.lh5"
+    monkeypatch.setattr(sys, "argv", [
+        "evt",
+        "--stp-file", str(stp_file),
+        "--hit-file", str(legend_hit_path),
+        "--simstat-part-file", str(legend_simstat_part_path),
+        "--usability-file", str(legend_detector_usabilities_path / "usability.yaml"),
+        "--rawid-file", str(legend_detector_usabilities_path / "rawid.yaml"),
+        "--jobid", "0000",
+        "--evt-file", str(evt_file),
+        "--simflow-config", str(l200_config_factory(tmp_path)),
+        "--skip-opt",
+    ])  # fmt: skip
+    evt.main()
+
+    evt_groups = lh5.ls(evt_file, "evt/")
+    assert "evt/geds" in evt_groups
+    assert "evt/vtx" not in evt_groups
 
 
 @pytest.mark.needs_remage

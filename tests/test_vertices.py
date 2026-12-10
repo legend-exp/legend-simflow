@@ -69,6 +69,13 @@ def test_read_primaries_without_particles(tmp_path):
     assert np.allclose(prim.xloc, [0, 100, 200])
 
 
+def test_read_primaries_without_tables(tmp_path):
+    # remage writes neither table with /RMG/Output/Vertex/SkipPrimaryVertexOutput
+    stp = tmp_path / "stp.lh5"
+    _write_table(stp, "stp/det1", {"evtid": ([0], {})})
+    assert vertices.read_primaries(stp) is None
+
+
 def test_read_primaries_without_vertices(tmp_path):
     stp = tmp_path / "stp.lh5"
     _write_table(stp, "vtx", {"evtid": ([0, 1], {})})
