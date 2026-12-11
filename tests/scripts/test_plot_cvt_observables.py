@@ -53,7 +53,13 @@ def _write_cvt_root(path: Path, names: list[str], uids: list[int]) -> None:
 
 
 def _trigger_table() -> Table:
-    return Table(col_dict={"timestamp": Array(np.zeros(4, dtype=np.float32))})
+    return Table(
+        col_dict={
+            "timestamp": Array(np.zeros(4, dtype=np.float32)),
+            "period": Array(np.full(4, 3.0)),
+            "run": Array(np.array([0.0, 0.0, 1.0, 1.0])),
+        }
+    )
 
 
 def _geds_table() -> Table:
@@ -152,10 +158,22 @@ def _make_cvt_skip_hit(path: Path) -> None:
     _write_cvt_root(path, [], [])
 
 
-def _run_plot(cvt_file: Path, out_pdf: Path, simid: str = "test_simid") -> None:
+def _run_plot(
+    cvt_file: Path,
+    out_pdf: Path,
+    part_file: Path | None = None,
+    simid: str = "test_simid",
+) -> None:
     """Execute the plot script with a mock ``snakemake`` global."""
+    if part_file is None:
+        part_file = out_pdf.parent / "partitions.yaml"
+        part_file.write_text(
+            "job_0000:\n  l200-p03-r000-phy: [0, 499]\n  l200-p03-r001-phy: [500, 999]\n"
+        )
     snakemake = SimpleNamespace(
-        input=InputFiles(toclone=[str(cvt_file)]),
+        input=InputFiles(
+            fromdict={"cvt_file": str(cvt_file), "simstat_part_file": str(part_file)}
+        ),
         output=[str(out_pdf)],
         wildcards=SimpleNamespace(simid=simid),
         config=AttrsDict({"nersc": {"dvs_ro": False}}),
@@ -212,11 +230,15 @@ def test_plot_cvt_observables_skip_hit(tmp_path):
 
 
 @pytest.mark.needs_remage
-def test_plot_cvt_observables_with_real_cvt(tmp_path, legend_cvt_path):
+def test_plot_cvt_observables_with_real_cvt(
+    tmp_path, legend_cvt_path, legend_simstat_part_path
+):
     """Run the plot on a real cvt file produced by the full test pipeline."""
     out_pdf = tmp_path / "out.pdf"
 
-    _run_plot(legend_cvt_path, out_pdf, simid="birds_nest_K40")
+    _run_plot(
+        legend_cvt_path, out_pdf, legend_simstat_part_path, simid="birds_nest_K40"
+    )
 
     assert out_pdf.exists()
     assert out_pdf.stat().st_size > 0
