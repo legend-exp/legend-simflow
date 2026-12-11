@@ -20,6 +20,9 @@ from collections import Counter
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 
+import numpy as np
+from lh5 import LH5Iterator
+
 from .exceptions import SimflowConfigError
 from .metadata import parse_runid
 
@@ -205,3 +208,44 @@ def evt_files_by_job(
         )
         raise RuntimeError(msg)
     return by_job
+
+
+def primaries_by_run(partitions: Mapping[str, Mapping]) -> dict[str, int]:
+    """Number of simulated primaries of each run, summed over the jobs of the partition file."""
+    n = Counter()
+    for runs in partitions.values():
+        for runid, (start, end) in runs.items():
+            n[runid] += end - start + 1
+    return dict(n)
+
+
+def entries_by_run(
+    lh5_file: str | Path, n_entries: Mapping[str, int], buffer_len: str = "100*MB"
+) -> list[int]:
+    """Indices of the first `n_entries[runid]` events of each run in an `evt` table.
+
+    The run of each event is read from the ``trigger/period`` and
+    ``trigger/run`` fields of the ``evt`` table in `lh5_file`. The indices are
+    sorted Python integers, as ``entry_list`` of
+    :class:`~lh5.io.iterator.LH5Iterator` requires.
+    """
+    runid_of = runid_by_period_and_run(n_entries)
+    left = dict(n_entries)
+    entries, offset = [], 0
+    for chunk in LH5Iterator(
+        str(lh5_file),
+        "evt",
+        buffer_len=buffer_len,
+        field_mask=["trigger/period", "trigger/run"],
+    ):
+        trig = chunk.view_as("ak").trigger
+        pr = np.stack([np.asarray(trig.period, int), np.asarray(trig.run, int)])
+        is_kept = np.zeros(pr.shape[1], dtype=bool)
+        for p, r in np.unique(pr, axis=1).T:
+            runid = runid_of[(p, r)]
+            idx = np.flatnonzero((pr[0] == p) & (pr[1] == r))[: left[runid]]
+            left[runid] -= len(idx)
+            is_kept[idx] = True
+        entries.append(np.flatnonzero(is_kept) + offset)
+        offset += pr.shape[1]
+    return np.concatenate(entries).tolist() if entries else []

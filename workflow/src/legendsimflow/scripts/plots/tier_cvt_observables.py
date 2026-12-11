@@ -15,21 +15,44 @@
 # You should have received a copy of the GNU Lesser General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import functools
+
 import awkward as ak
 import hist
 import lh5
 import matplotlib.pyplot as plt
+from dbetto.utils import load_dict
 from lh5 import LH5Iterator
 
 from legendsimflow import nersc, plot
+from legendsimflow.partitioning import (
+    entries_by_run,
+    primaries_by_run,
+    primaries_per_run,
+)
+
+# maximum number of events to plot, shared among the runs in proportion to
+# their number of simulated primaries (i.e. to their livetime)
+MAX_EVENTS = 5_000_000
 
 args = nersc.dvs_ro_snakemake(snakemake)  # noqa: F821
 
 BUFFER_LEN = "100*MB"
 
-cvt_file = args.input
+cvt_file = args.input.cvt_file
 output_pdf = args.output[0]
 simid = args.wildcards.simid
+
+# select the first events of each run, so that all runs are represented with
+# their livetime weight
+n_events = primaries_per_run(
+    primaries_by_run(load_dict(args.input.simstat_part_file)), MAX_EVENTS
+)
+# LH5Iterator refuses an empty entry list: without events there is nothing to skip
+entries = entries_by_run(cvt_file, n_events, buffer_len=BUFFER_LEN) or None
+evt_iter = functools.partial(
+    LH5Iterator, cvt_file, "evt", buffer_len=BUFFER_LEN, entry_list=entries
+)
 
 # detect what data is available in the cvt file. skip_opt/skip_hit at the evt
 # tier omit the spms/geds tables (and the coincident.spms flag), so probe the
@@ -72,12 +95,7 @@ def _plot_ehist(ax, mask, **kwargs):
     kwargs = {"fill": True} | kwargs
 
     h = _gimme_ehist()
-    it = LH5Iterator(
-        cvt_file,
-        "evt",
-        buffer_len=BUFFER_LEN,
-    )
-    for evt_chunk in it:
+    for evt_chunk in evt_iter():
         _fill_ehist(h, evt_chunk, mask(evt_chunk.view_as("ak")))
 
     plot.plot_hist(h, ax=ax, **kwargs)
@@ -162,10 +180,7 @@ def _panel_energy_psd(ax):
 
 def _panel_geds_multiplicity(ax):
     h = hist.new.IntCategory(range(10), name="geds multiplicity").Double()
-    it = LH5Iterator(
-        cvt_file, "evt", buffer_len=BUFFER_LEN, field_mask=["geds/multiplicity"]
-    )
-    for evt_chunk in it:
+    for evt_chunk in evt_iter(field_mask=["geds/multiplicity"]):
         h.fill(evt_chunk.view_as("ak").geds.multiplicity)
     plot.plot_hist(h, ax)
 
@@ -179,8 +194,7 @@ def _panel_spms_multiplicity(ax):
     field_mask = ["spms/multiplicity"]
     if has_rc:
         field_mask.append("spms/rc_energy")
-    it = LH5Iterator(cvt_file, "evt", buffer_len=BUFFER_LEN, field_mask=field_mask)
-    for evt_chunk in it:
+    for evt_chunk in evt_iter(field_mask=field_mask):
         spms = evt_chunk.view_as("ak").spms
         h_spms_mult_sim.fill(spms.multiplicity)
         if has_rc:
@@ -204,8 +218,7 @@ def _panel_light_per_event(ax):
     field_mask = ["spms/energy_sum"]
     if has_rc:
         field_mask.append("spms/rc_energy")
-    it = LH5Iterator(cvt_file, "evt", buffer_len=BUFFER_LEN, field_mask=field_mask)
-    for evt_chunk in it:
+    for evt_chunk in evt_iter(field_mask=field_mask):
         spms = evt_chunk.view_as("ak").spms
         h_npe_sim.fill(spms.energy_sum)
         if has_rc:
@@ -230,8 +243,7 @@ def _panel_pe_time(ax):
     field_mask = ["spms/time"]
     if has_rc:
         field_mask.append("spms/rc_time")
-    it = LH5Iterator(cvt_file, "evt", buffer_len=BUFFER_LEN, field_mask=field_mask)
-    for evt_chunk in it:
+    for evt_chunk in evt_iter(field_mask=field_mask):
         evt = evt_chunk.view_as("ak")
         h_time_sim.fill(ak.flatten(evt.spms.time, axis=None))
         if has_rc:
@@ -278,7 +290,7 @@ for i in range(0, len(small_panels), 2):
         panel(fig.add_subplot(gs[0, j]))
     row += 1
 
-fig.suptitle(f"{simid}: evt tier")
+fig.suptitle(f"{simid}: evt tier (at most {MAX_EVENTS:.0e} events)")
 
 plot.decorate(fig)
 fig.savefig(output_pdf)

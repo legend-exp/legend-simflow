@@ -1,11 +1,16 @@
 from __future__ import annotations
 
+import lh5
+import numpy as np
 import pytest
+from lgdo import Array, Table
 
 from legendsimflow.exceptions import SimflowConfigError
 from legendsimflow.partitioning import (
+    entries_by_run,
     evt_files_by_job,
     partition_simstat,
+    primaries_by_run,
     primaries_per_run,
     runid_by_period_and_run,
 )
@@ -96,3 +101,28 @@ def test_evt_files_by_job():
         evt_files_by_job([files[0], "other/y-job_0001-tier_evt.lh5"], partitions)
     with pytest.raises(RuntimeError, match="the partition file of jobs"):
         evt_files_by_job(files[:1], partitions)
+
+
+def test_primaries_by_run():
+    partitions = {
+        "job_0000": {"l200-p03-r000-phy": [0, 4], "l200-p03-r001-phy": [5, 9]},
+        "job_0001": {"l200-p03-r001-phy": [0, 9]},
+    }
+    assert primaries_by_run(partitions) == {
+        "l200-p03-r000-phy": 5,
+        "l200-p03-r001-phy": 15,
+    }
+
+
+def test_entries_by_run(tmp_path):
+    # two jobs concatenated: runs 0, 1 in the first job and run 1 in the second
+    run = np.array([0, 0, 0, 1, 1, 1, 1, 1, 1], dtype=float)
+    trigger = Table(col_dict={"period": Array(np.full(9, 3.0)), "run": Array(run)})
+    lh5.write(Table(col_dict={"trigger": trigger}), "evt", tmp_path / "cvt.lh5")
+
+    n_entries = {"l200-p03-r000-phy": 2, "l200-p03-r001-phy": 4}
+    entries = entries_by_run(tmp_path / "cvt.lh5", n_entries, buffer_len=4)
+    assert entries == [0, 1, 3, 4, 5, 6]
+
+    n_entries = {"l200-p03-r000-phy": 10, "l200-p03-r001-phy": 10}
+    assert entries_by_run(tmp_path / "cvt.lh5", n_entries) == list(range(9))
