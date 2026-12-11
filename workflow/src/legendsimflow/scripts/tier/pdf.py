@@ -279,8 +279,8 @@ def main() -> None:
             buffer_len=tier_pdf_settings.buffer_len,
         ):
             data = chunk.view_as("ak")
-            # the evt tier takes the period and run from the hit tier: they
-            # are NaN for events without HPGe hits, which fill no histogram
+            # evt files of older versions have NaN period and run for events
+            # without HPGe hits, which fill no histogram
             data = data[~np.isnan(data.trigger.run)]
             period = ak.to_numpy(data.trigger.period).astype(int)
             run = ak.to_numpy(data.trigger.run).astype(int)

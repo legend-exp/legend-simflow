@@ -16,8 +16,9 @@ therefore not a primary: a primary whose energy depositions are far apart in
 time, as in a decay chain, gives several events, and a primary without energy in
 any detector gives none.
 
-Each event records the identifier, period and run of its first hit, and its time
-relative to the start of the simulated primary.
+Each event records the period and run that its primary is assigned to, the
+identifier of its first hit, and its time relative to the start of the simulated
+primary.
 
 With `store_vtx` set, each event also records the primary vertex of its
 simulated event, read from the `stp` file: the position and time of the vertex
