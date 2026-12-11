@@ -408,30 +408,25 @@ def main() -> None:
             # -------------
             out_table.add_field("trigger", Table(size=len(unified_tcm)))
 
-            # global fields that are constant over the full events
-            # take them from the hit tier if available, otherwise from opt
+            # period and run come from the partition runid: an event can have
+            # no hits in the hit or opt tier, which then cannot provide them
+            _, _period, _run, _ = parse_runid(runid)
+            for field, val in (("period", _period), ("run", _run)):
+                out_table.add_field(
+                    f"trigger/{field}",
+                    Array(np.full(len(unified_tcm), val, dtype=np.float64)),
+                )
+
+            # the event ID comes from the hit tier if available, otherwise from opt
             trigger_source = "opt" if skip_hit else "hit"
-            for constant_field in ["run", "period", "evtid"]:
-                if skip_hit and constant_field in ("run", "period"):
-                    # opt TCM can be empty for events with no LAr deposit — reading
-                    # from opt would give NaN. Source run/period from the partition
-                    # runid instead, where they are always known.
-                    _, _period, _run, _ = parse_runid(runid)
-                    val = _period if constant_field == "period" else _run
-                    out_table.add_field(
-                        f"trigger/{constant_field}",
-                        Array(np.full(len(unified_tcm), val, dtype=np.float64)),
-                    )
-                    continue
+            data = _read_hits(tcm, trigger_source, "evtid")
 
-                data = _read_hits(tcm, trigger_source, constant_field)
+            # sanity check
+            assert len(data) == len(tcm[trigger_source])
 
-                # sanity check
-                assert len(data) == len(tcm[trigger_source])
-
-                # replace the awkward missing values with NaN for LH5 compatibility
-                data = ak.fill_none(ak.firsts(data, axis=-1), np.nan)
-                out_table.add_field(f"trigger/{constant_field}", Array(data))
+            # replace the awkward missing values with NaN for LH5 compatibility
+            data = ak.fill_none(ak.firsts(data, axis=-1), np.nan)
+            out_table.add_field("trigger/evtid", Array(data))
 
             timestamp = _read_hits(tcm, trigger_source, "t0")
             timestamp = ak.fill_none(ak.firsts(timestamp, axis=-1), np.nan)

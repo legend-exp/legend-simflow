@@ -126,3 +126,13 @@ def test_entries_by_run(tmp_path):
 
     n_entries = {"l200-p03-r000-phy": 10, "l200-p03-r001-phy": 10}
     assert entries_by_run(tmp_path / "cvt.lh5", n_entries) == list(range(9))
+
+
+def test_entries_by_run_skips_events_without_run(tmp_path, caplog):
+    run = np.array([0, np.nan, 0, 1])
+    trigger = Table(col_dict={"period": Array(np.full(4, 3.0)), "run": Array(run)})
+    lh5.write(Table(col_dict={"trigger": trigger}), "evt", tmp_path / "cvt.lh5")
+
+    n_entries = {"l200-p03-r000-phy": 10, "l200-p03-r001-phy": 10}
+    assert entries_by_run(tmp_path / "cvt.lh5", n_entries) == [0, 2, 3]
+    assert "1 events" in caplog.text

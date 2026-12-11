@@ -14,6 +14,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 from __future__ import annotations
 
+import logging
 import math
 import re
 from collections import Counter
@@ -25,6 +26,8 @@ from lh5 import LH5Iterator
 
 from .exceptions import SimflowConfigError
 from .metadata import parse_runid
+
+log = logging.getLogger(__name__)
 
 
 def partition_simstat(
@@ -225,13 +228,14 @@ def entries_by_run(
     """Indices of the first `n_entries[runid]` events of each run in an `evt` table.
 
     The run of each event is read from the ``trigger/period`` and
-    ``trigger/run`` fields of the ``evt`` table in `lh5_file`. The indices are
-    sorted Python integers, as ``entry_list`` of
+    ``trigger/run`` fields of the ``evt`` table in `lh5_file`. Events without
+    a run (NaN, in `evt` files of older versions) are left out, with a warning.
+    The indices are sorted Python integers, as ``entry_list`` of
     :class:`~lh5.io.iterator.LH5Iterator` requires.
     """
     runid_of = runid_by_period_and_run(n_entries)
     left = dict(n_entries)
-    entries, offset = [], 0
+    entries, offset, n_no_run = [], 0, 0
     for chunk in LH5Iterator(
         str(lh5_file),
         "evt",
@@ -239,13 +243,19 @@ def entries_by_run(
         field_mask=["trigger/period", "trigger/run"],
     ):
         trig = chunk.view_as("ak").trigger
-        pr = np.stack([np.asarray(trig.period, int), np.asarray(trig.run, int)])
-        is_kept = np.zeros(pr.shape[1], dtype=bool)
+        pr = np.stack([np.asarray(trig.period), np.asarray(trig.run)])
+        # indices in the chunk of the events with a run
+        i_run = np.flatnonzero(~np.isnan(pr[1]))
+        n_no_run += pr.shape[1] - len(i_run)
+        pr = pr[:, i_run].astype(int)
+        is_kept = np.zeros(len(trig), dtype=bool)
         for p, r in np.unique(pr, axis=1).T:
             runid = runid_of[(p, r)]
-            idx = np.flatnonzero((pr[0] == p) & (pr[1] == r))[: left[runid]]
+            idx = i_run[(pr[0] == p) & (pr[1] == r)][: left[runid]]
             left[runid] -= len(idx)
             is_kept[idx] = True
         entries.append(np.flatnonzero(is_kept) + offset)
-        offset += pr.shape[1]
+        offset += len(trig)
+    if n_no_run > 0:
+        log.warning("%d events in %s have no run and are left out", n_no_run, lh5_file)
     return np.concatenate(entries).tolist() if entries else []
