@@ -84,6 +84,23 @@ flagged as saturated; zero or less removes the limit.
 : also store the expected number of photoelectrons of each window, before the
 Poisson sampling.
 
+`expected_pes_regions` (default none)
+
+: with `store_expected_pes`, also store the part of the expected photoelectrons
+that comes from the light emitted inside each region, as
+`expected_pes_<region>`. With it, the light of a region can be varied after the
+simulation. Each region is a function of the global step positions in mm that
+returns a mask of the steps inside it, given as its import path (`function`) and
+keyword arguments (`kwargs`, optional). The function also gets the geometry as
+`reg`. Only for light sources with an optical map. For the volume inside the
+nylon minishrouds:
+
+```yaml
+expected_pes_regions:
+  nms:
+    function: legendsimflow.confine.is_in_minishroud
+```
+
 (hit-tier-settings)=
 
 ## `hit`

@@ -379,7 +379,15 @@ def legend_opt_path(
     """
     out_dir = tmp_path_factory.mktemp("legend_opt")
     config_path = _l200_config(
-        out_dir, settings_by_tier={"opt": {"store_expected_pes": True}}
+        out_dir,
+        settings_by_tier={
+            "opt": {
+                "store_expected_pes": True,
+                "expected_pes_regions": {
+                    "nms": {"function": "legendsimflow.confine.is_in_minishroud"}
+                },
+            }
+        },
     )
     opt_file = out_dir / "opt.lh5"
 

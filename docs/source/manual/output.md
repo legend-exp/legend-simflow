@@ -184,16 +184,17 @@ or one table `/hit/spms` for all SiPMs together with a single map, and a TCM
 (see {ref}`tcm-output`). With optical maps, a row is an event window with light
 from a light source; with tracked photons, a hit of the SiPM.
 
-| Field           | Type           | Units          | Description                                                                                                    |
-| --------------- | -------------- | -------------- | -------------------------------------------------------------------------------------------------------------- |
-| `evtid`         | integer        |                | the identifier of the simulated primary                                                                        |
-| `t0`            | float          | ns             | the time of the row: the earliest hit of the window, or the SiPM hit                                           |
-| `dt`            | list of floats | ns             | the times of the photoelectrons, from `t0`, after merging the ones closer than the time resolution             |
-| `energy`        | list of floats | photoelectrons | their amplitudes, smeared with the single-photoelectron resolution                                             |
-| `is_saturated`  | bool           |                | the row reached the cap on photoelectrons (see {ref}`opt-tier-settings`)                                       |
-| `expected_pes`  | float          |                | the expected number of photoelectrons at unit SiPM efficiency, with optical maps and `store_expected_pes` only |
-| `period`, `run` | integer        |                | the period and run of the partition                                                                            |
-| `usability`     | integer        |                | the status of the SiPM in the run (0 on, 1 ac, 2 off); always on in `/hit/spms`                                |
+| Field                   | Type           | Units          | Description                                                                                                    |
+| ----------------------- | -------------- | -------------- | -------------------------------------------------------------------------------------------------------------- |
+| `evtid`                 | integer        |                | the identifier of the simulated primary                                                                        |
+| `t0`                    | float          | ns             | the time of the row: the earliest hit of the window, or the SiPM hit                                           |
+| `dt`                    | list of floats | ns             | the times of the photoelectrons, from `t0`, after merging the ones closer than the time resolution             |
+| `energy`                | list of floats | photoelectrons | their amplitudes, smeared with the single-photoelectron resolution                                             |
+| `is_saturated`          | bool           |                | the row reached the cap on photoelectrons (see {ref}`opt-tier-settings`)                                       |
+| `expected_pes`          | float          |                | the expected number of photoelectrons at unit SiPM efficiency, with optical maps and `store_expected_pes` only |
+| `expected_pes_<region>` | float          |                | the part of `expected_pes` from the light emitted inside the region, with `expected_pes_regions` only          |
+| `period`, `run`         | integer        |                | the period and run of the partition                                                                            |
+| `usability`             | integer        |                | the status of the SiPM in the run (0 on, 1 ac, 2 off); always on in `/hit/spms`                                |
 
 (evt-tier)=
 
@@ -243,17 +244,18 @@ This can include hits below the analysis threshold `geds_energy_thr_kev`:
 Every SiPM channel that is not off in the run, in ascending identifier order,
 whether it has light or not:
 
-| Field                  | Type                    | Units              | Description                                                                                  |
-| ---------------------- | ----------------------- | ------------------ | -------------------------------------------------------------------------------------------- |
-| `rawid`                | list of integers        |                    | the channels, by their identifier in the simulated geometry                                  |
-| `energy`               | list of lists of floats | photoelectrons     | the amplitudes of the pulses of each channel above `spms_energy_thr_pe`                      |
-| `time`                 | list of lists of floats | ns                 | their times, from `trigger/timestamp`                                                        |
-| `is_saturated`         | list of bools           |                    | a row of the channel reached the cap on photoelectrons of the `opt` step                     |
-| `hit_idx`              | list of integers        |                    | the first row of the channel in the `opt` file of the job, or -1                             |
-| `expected_pes`         | list of floats          |                    | the expected photoelectrons of each channel, with optical maps and `store_expected_pes` only |
-| `multiplicity`         | integer                 |                    | the number of channels with at least one pulse, random coincidences included                 |
-| `energy_sum`           | float                   | photoelectrons     | the summed amplitude of all pulses, random coincidences included                             |
-| `rc_energy`, `rc_time` | list of lists of floats | photoelectrons, ns | the random-coincidence pulses, with `add_random_coincidences` only; no threshold is applied  |
+| Field                   | Type                    | Units              | Description                                                                                           |
+| ----------------------- | ----------------------- | ------------------ | ----------------------------------------------------------------------------------------------------- |
+| `rawid`                 | list of integers        |                    | the channels, by their identifier in the simulated geometry                                           |
+| `energy`                | list of lists of floats | photoelectrons     | the amplitudes of the pulses of each channel above `spms_energy_thr_pe`                               |
+| `time`                  | list of lists of floats | ns                 | their times, from `trigger/timestamp`                                                                 |
+| `is_saturated`          | list of bools           |                    | a row of the channel reached the cap on photoelectrons of the `opt` step                              |
+| `hit_idx`               | list of integers        |                    | the first row of the channel in the `opt` file of the job, or -1                                      |
+| `expected_pes`          | list of floats          |                    | the expected photoelectrons of each channel, with optical maps and `store_expected_pes` only          |
+| `expected_pes_<region>` | list of floats          |                    | the part of `expected_pes` from the light emitted inside the region, with `expected_pes_regions` only |
+| `multiplicity`          | integer                 |                    | the number of channels with at least one pulse, random coincidences included                          |
+| `energy_sum`            | float                   | photoelectrons     | the summed amplitude of all pulses, random coincidences included                                      |
+| `rc_energy`, `rc_time`  | list of lists of floats | photoelectrons, ns | the random-coincidence pulses, with `add_random_coincidences` only; no threshold is applied           |
 
 ### `coincident/`
 

@@ -51,6 +51,7 @@ TIER_SETTINGS: dict = {
     "opt": {
         "light_source": "optmap",
         "store_expected_pes": False,
+        "expected_pes_regions": {},
         "scintillators": None,
     },
     "hit": {

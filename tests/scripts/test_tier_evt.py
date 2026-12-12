@@ -61,7 +61,15 @@ def test_evt_script_cli(
     legend_detector_usabilities_path,
 ):
     config_path = l200_config_factory(
-        tmp_path, settings_by_tier={"opt": {"store_expected_pes": True}}
+        tmp_path,
+        settings_by_tier={
+            "opt": {
+                "store_expected_pes": True,
+                "expected_pes_regions": {
+                    "nms": {"function": "legendsimflow.confine.is_in_minishroud"}
+                },
+            }
+        },
     )
 
     evt_file = tmp_path / "evt.lh5"
@@ -177,6 +185,9 @@ def test_evt_script_cli(
     spms_rawid = lh5.read_as("evt/spms/rawid", str(evt_file), library="ak")
     assert ak.all(ak.num(spms_exp) == ak.num(spms_rawid))
     assert ak.all(spms_exp >= 0)
+    spms_nms = lh5.read_as("evt/spms/expected_pes_nms", str(evt_file), library="ak")
+    assert ak.all(ak.num(spms_nms) == ak.num(spms_rawid))
+    assert ak.all((spms_nms >= 0) & (spms_nms <= spms_exp * (1 + 1e-5)))
 
     coincident_fields = {
         f.removeprefix("evt/coincident/") for f in lh5.ls(evt_file, "evt/coincident/")
