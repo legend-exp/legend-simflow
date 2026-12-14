@@ -80,6 +80,7 @@ TIER_SETTINGS: dict = {
         "morph_dead_layer": False,
         "morph_grid": {"fccd_sigma": [-5, 5, 0.5], "dlf": [0, 1, 0.1]},
         "morph_min_fccd_in_mm": 0.5,
+        "morph_fixed_grid": None,  # e.g. {"fccd_in_mm": [0.5, 2, 0.1], "dlf": [0, 1, 0.1]}
     },
 }
 

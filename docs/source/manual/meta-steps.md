@@ -298,3 +298,9 @@ uncertainty. `dlf` is the dead layer fraction.
 
 : the smallest FCCD of the grid, in mm. The shifted FCCD is limited to the range
 from this value to `surface_depth_in_mm` of the `hit` settings.
+
+`morph_fixed_grid` (default `null`)
+
+: a grid with the same FCCD for every detector, used instead of `morph_grid`.
+The axes are `fccd_in_mm` (the FCCD in mm) and `dlf`, e.g.
+`{fccd_in_mm: [0.5, 2, 0.1], dlf: [0, 1, 0.1]}`.

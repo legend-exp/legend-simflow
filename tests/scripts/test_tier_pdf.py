@@ -426,6 +426,43 @@ def test_pdf_morph_dead_layer(tmp_path, monkeypatch):
     assert _hist("fccd_sigma_0/dlf_2").sum() == 3
 
 
+def test_pdf_morph_fixed_grid(tmp_path, monkeypatch):
+    meta_dir = _make_metadata(
+        tmp_path,
+        evt={"skip_opt": True},
+        hit={"simulate_psd": False, "store_surface_steps": True},
+        pdf={
+            "morph_dead_layer": True,
+            "morph_fixed_grid": {"fccd_in_mm": [0.5, 1, 0.5], "dlf": [0, 1, 0.5]},
+        },
+    )
+    evt_file = _evt_path(tmp_path)
+    _make_evt_file_surface(evt_file)
+    pdf_file = _run_pdf(tmp_path, monkeypatch, evt_file, meta_dir=meta_dir)
+
+    grid = lh5.read("pdf_morph/mul1/all", pdf_file)
+    assert grid["grid_info"]["axis_0"]["name"].value == b"fccd_in_mm"
+
+    def _hist(point):
+        return grid["grid"][point].view_as("hist")
+
+    # the nominal histograms keep the metadata FCCD of 0.75 mm
+    nominal = lh5.read_as("pdf/mul1/all", pdf_file, "hist")
+    assert nominal[1000j] == 2
+
+    # FCCD 1 mm, DLF 0.5: the 5 keV at 0.5 mm of event 0 are now lost
+    # (activeness 1/3 with the metadata FCCD), event 0 moves to 998.3 keV
+    point = _hist("fccd_in_mm_1/dlf_1")
+    assert point[998j] == 1
+    assert point[1000j] == 1
+
+    # FCCD 0.5 mm, DLF 0: the 5 keV at 0.5 mm are fully collected
+    # (+3.3 keV), the 15 keV at 0.3 mm are 60% collected (+9 keV)
+    point = _hist("fccd_in_mm_0/dlf_0")
+    assert point[1003j] == 1
+    assert point[1009j] == 1
+
+
 def test_pdf_morph_nominal_point_with_categories(tmp_path, monkeypatch):
     # the events of _make_evt_file, with LAr and A/E categories, plus surface
     # steps: the nominal grid point must give the PDFs of pdf/ in all of them

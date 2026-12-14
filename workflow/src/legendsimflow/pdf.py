@@ -498,13 +498,16 @@ def dead_layer_models(
 
     The FCCD of a detector is its nominal FCCD plus ``fccd_sigma`` times its
     positive (for ``fccd_sigma >= 0``) or negative uncertainty, limited to
-    `fccd_range_mm`.
+    `fccd_range_mm`. With an ``fccd_in_mm`` axis instead of ``fccd_sigma``,
+    every detector has the FCCD of the axis, which must not exceed the upper
+    limit of `fccd_range_mm`.
 
     Parameters
     ----------
     axes
-        the ``(first, last, step)`` values of the ``fccd_sigma`` and ``dlf``
-        (dead layer fraction) axes, as for :func:`build_pdf_grid`.
+        the ``(first, last, step)`` values of the ``fccd_sigma`` (or
+        ``fccd_in_mm``) and ``dlf`` (dead layer fraction) axes, as for
+        :func:`build_pdf_grid`.
     fccd_mm
         nominal FCCD in mm of each detector.
     fccd_unc_mm
@@ -515,8 +518,18 @@ def dead_layer_models(
 
     Returns
     -------
-    the FCCD of each detector, by ``(fccd_sigma, dlf)``.
+    the FCCD of each detector, by ``(fccd_sigma, dlf)`` or ``(fccd_in_mm, dlf)``.
     """
+    if "fccd_in_mm" in axes:
+        fccd_values = grid_axis_values(*axes["fccd_in_mm"])
+        if fccd_values.max() > fccd_range_mm[1]:
+            msg = f"the FCCD of the grid exceeds {fccd_range_mm[1]} mm"
+            raise ValueError(msg)
+        models = {}
+        for fccd, dlf in itertools.product(fccd_values, grid_axis_values(*axes["dlf"])):
+            models[(float(fccd), float(dlf))] = np.full_like(fccd_mm, fccd)
+        return models
+
     models = {}
     for sigma, dlf in itertools.product(
         grid_axis_values(*axes["fccd_sigma"]), grid_axis_values(*axes["dlf"])
@@ -555,7 +568,7 @@ def fill_dead_layer_histograms(
     ----------
     histograms
         the energy histograms of :func:`new_histograms` of each model, by
-        ``(fccd_sigma, dlf)``.
+        grid point, as `models`.
     models
         the FCCD in mm of each detector for each model, see
         :func:`dead_layer_models`.
@@ -634,7 +647,8 @@ def format_dead_layer_grids(
     """Return the histograms of the dead-layer models as the ``pdf_morph`` struct.
 
     Each path of ``mul1`` of :func:`format_pdf_struct` holds a grid of
-    :func:`build_pdf_grid`, with the axes ``fccd_sigma`` and ``dlf``.
+    :func:`build_pdf_grid`, with the axes ``fccd_sigma`` (or ``fccd_in_mm``)
+    and ``dlf``.
 
     Parameters
     ----------
@@ -646,9 +660,10 @@ def format_dead_layer_grids(
     axes
         the grid axes, as for :func:`dead_layer_models`.
     """
+    names = ("fccd_in_mm" if "fccd_in_mm" in axes else "fccd_sigma", "dlf")
 
     def pdfs(pars):
-        point = histograms[(pars["fccd_sigma"], pars["dlf"])]
+        point = histograms[tuple(pars[name] for name in names)]
         struct = format_pdf_struct(point, levels)
         return {
             path: struct[path]
@@ -657,9 +672,7 @@ def format_dead_layer_grids(
         }
 
     output = Struct()
-    grids = build_pdf_grid(
-        pdfs, {name: tuple(axes[name]) for name in ("fccd_sigma", "dlf")}
-    )
+    grids = build_pdf_grid(pdfs, {name: tuple(axes[name]) for name in names})
     for path, grid in grids.items():
         output.add_field(path, grid)
     return output

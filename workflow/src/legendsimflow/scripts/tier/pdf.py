@@ -231,10 +231,12 @@ def main() -> None:
     sum_histograms, sum_mul2_hist = new_histograms(levels, group_uids)
 
     # multiplicity-1 histograms at each point of the grid of dead-layer
-    # models (shifted FCCD and dead layer fraction), summed over the runs
+    # models (shifted or fixed FCCD and dead layer fraction), summed over the
+    # runs
     if morph:
+        morph_grid = tier_pdf_settings.morph_fixed_grid or tier_pdf_settings.morph_grid
         morph_fccd = dead_layer_models(
-            tier_pdf_settings.morph_grid,
+            morph_grid,
             fccd_mm,
             fccd_unc_mm,
             (
@@ -345,9 +347,7 @@ def main() -> None:
 
     if morph:
         log.info("... writing the dead-layer grids")
-        grids = format_dead_layer_grids(
-            morph_histograms, levels, tier_pdf_settings.morph_grid
-        )
+        grids = format_dead_layer_grids(morph_histograms, levels, morph_grid)
         lh5.write(grids, "pdf_morph", args.pdf_file, wo_mode="append")
 
 

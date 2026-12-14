@@ -64,7 +64,8 @@ has two axes:
   `fccd_sigma` times its positive (for `fccd_sigma > 0`) or negative
   uncertainty. A detector without an uncertainty in the metadata gets 0.2 mm,
   with a warning. The FCCD is then limited to the range from
-  `morph_min_fccd_in_mm` to `surface_depth_in_mm`;
+  `morph_min_fccd_in_mm` to `surface_depth_in_mm`. With `morph_fixed_grid`, this
+  axis is `fccd_in_mm` instead: the FCCD in mm of every detector;
 - `dlf`: the dead layer fraction.
 
 At each grid point the energy of each hit is its nominal energy plus the change
