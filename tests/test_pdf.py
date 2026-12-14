@@ -338,6 +338,17 @@ def test_dead_layer_models():
     assert models[(2.0, 1.0)].tolist() == pytest.approx([1.4, 2.0])
 
 
+def test_dead_layer_models_fixed():
+    axes = {"fccd_in_mm": (0.3, 0.9, 0.3), "dlf": (0, 1, 1)}
+    models = dead_layer_models(axes, np.array([1.0, 2.0]), np.zeros((2, 2)), (0.5, 3))
+    assert len(models) == 6
+    # the same FCCD for every detector, not limited to 0.5 mm
+    assert models[(0.3, 0.0)].tolist() == pytest.approx([0.3, 0.3])
+
+    with pytest.raises(ValueError, match="exceeds"):
+        dead_layer_models(axes, np.array([1.0]), np.zeros((1, 2)), (0.5, 0.6))
+
+
 @pytest.mark.parametrize("dlf", [0, 0.5, 1])
 def test_piecewise_linear_activeness(dlf):
     distance = np.array([0, 0.2, 0.5, 0.9, 1.0, 1.5])
