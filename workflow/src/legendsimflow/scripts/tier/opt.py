@@ -16,6 +16,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import argparse
+import functools
 from pathlib import Path
 
 import legenddataflowscripts as ldfs
@@ -145,6 +146,15 @@ def main() -> None:
                 f"needed: sources {mapped}, maps given for {sorted(optmap_files)}"
             )
             raise SimflowConfigError(msg, settings_block)
+        if tier_opt_settings.expected_pes_regions and (
+            not tier_opt_settings.store_expected_pes
+            or any(s.model is not None for s in sources.values())
+        ):
+            msg = (
+                "expected_pes_regions needs store_expected_pes and works only "
+                "for light sources with an optical map"
+            )
+            raise SimflowConfigError(msg, settings_block)
 
     # setup logging
     log = ldfs.utils.build_log(metadata.simprod.config.logging.to_dict(), log_file)
@@ -190,6 +200,13 @@ def main() -> None:
             buffer_len=buffer_len,
             preload_combined=not optmap_per_sipm,
         )
+        # functions of the step positions, as the light models
+        regions = {
+            name: functools.partial(
+                optics.load_light_model({"kwargs": {}} | dict(spec)), reg=geom
+            )
+            for name, spec in tier_opt_settings.expected_pes_regions.items()
+        }
 
     partitions = load_dict(simstat_part_file)[f"job_{jobid}"]
 
@@ -288,6 +305,7 @@ def main() -> None:
                 usability,
                 settings=tier_opt_settings,
                 rows_per_chunk=rows_per_chunk,
+                regions=regions,
                 perf_block=perf_block,
             )
             for name, source_stats in stats.items():

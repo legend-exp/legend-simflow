@@ -145,8 +145,15 @@ def optmap_to_pes(
     map_scaling: float,
     max_pes_per_hit: int,
     store_expected_pes: bool,
+    region_masks: Mapping[str, ak.Array] | None = None,
     perf_block: Callable[[str], AbstractContextManager] = nullcontext,
-) -> tuple[ak.Array, NDArray[np.bool_], NDArray[np.floating] | None, NumdetStats]:
+) -> tuple[
+    ak.Array,
+    NDArray[np.bool_],
+    NDArray[np.floating] | None,
+    dict[str, NDArray[np.floating]],
+    NumdetStats,
+]:
     """Sample the photoelectrons of the energy depositions in a scintillator.
 
     The number of scintillation photons emitted by each step follows from its
@@ -174,6 +181,9 @@ def optmap_to_pes(
         is flagged as saturated. Zero or negative disables the cap.
     store_expected_pes
         Also return the expected number of photoelectrons of each hit.
+    region_masks
+        For each region, a mask of the steps inside it, with the shape of the
+        steps of `chunk`. Used only with `store_expected_pes`.
     perf_block
         Context manager of a :func:`reboost.profile.make_profiler`, used to time the
         reboost calls.
@@ -186,6 +196,9 @@ def optmap_to_pes(
         One flag per hit.
     expected_pes
         The expected number of photoelectrons of each hit, or ``None``.
+    expected_pes_regions
+        For each region of `region_masks`, the expected number of
+        photoelectrons of each hit from the light of the steps inside it.
     stats
         Energy depositions outside the map or in bins without detection
         probability, summed over the chunk.
@@ -195,6 +208,7 @@ def optmap_to_pes(
             chunk.edep, chunk.particle, material
         )
 
+    masks = list(region_masks.values()) if store_expected_pes and region_masks else None
     with perf_block("number_of_detected_photoelectrons()"):
         # return_stats=True also silences the per-chunk warnings of reboost
         # about steps outside the map
@@ -209,9 +223,14 @@ def optmap_to_pes(
             max_pes_per_hit=max_pes_per_hit,
             return_pes_expectation_value=store_expected_pes,
             return_stats=True,
+            pes_expectation_masks=masks,
         )
 
-    # reboost appends the expectation after the other outputs
+    # reboost appends the expectation, then that of the masks, after the other outputs
+    expected_pes_regions = {}
+    if masks is not None:
+        *output, expected_masks = output
+        expected_pes_regions = dict(zip(region_masks, expected_masks, strict=True))
     if store_expected_pes:
         *output, expected_pes = output
     else:
@@ -229,7 +248,7 @@ def optmap_to_pes(
         # the photoelectron_times() processor does not guarantee time ordering
         pe_times = ak.sort(pe_times, axis=-1)
 
-    return pe_times, is_saturated, expected_pes, stats
+    return pe_times, is_saturated, expected_pes, expected_pes_regions, stats
 
 
 def load_light_model(model: Mapping, geometry: Registry | None = None) -> Callable:
@@ -479,6 +498,7 @@ def build_opt_table(
     expected_pes: NDArray[np.floating] | None,
     runid: str,
     usability: str,
+    expected_pes_regions: Mapping[str, NDArray[np.floating]] | None = None,
 ) -> Table:
     """Assemble the opt tier table of one SiPM for a chunk of output rows.
 
@@ -487,8 +507,9 @@ def build_opt_table(
     :func:`reboost.init_hit_table`), and, per row: ``dt`` (photoelectron times
     relative to the hit time ``t0``, in nanoseconds), ``energy`` (the
     amplitudes, in photoelectrons), ``is_saturated``, ``expected_pes`` (only
-    if given), and the ``period``, ``run`` and encoded ``usability`` of the
-    data run the row belongs to.
+    if given), ``expected_pes_<region>`` for each region of
+    `expected_pes_regions`, and the ``period``, ``run`` and encoded
+    ``usability`` of the data run the row belongs to.
     """
     out_table = reboost.init_hit_table(stp_chunk)
 
@@ -505,6 +526,10 @@ def build_opt_table(
     if expected_pes is not None:
         out_table.add_field(
             "expected_pes", Array(np.asarray(expected_pes, dtype=np.float32))
+        )
+    for region, expected in (expected_pes_regions or {}).items():
+        out_table.add_field(
+            f"expected_pes_{region}", Array(np.asarray(expected, dtype=np.float32))
         )
 
     _, period, run, _ = mutils.parse_runid(runid)
@@ -705,6 +730,7 @@ def _write_chunk(
     usability: str,
     settings: Mapping,
     perf_block: Callable[[str], AbstractContextManager],
+    expected_pes_regions: Mapping[str, NDArray[np.floating]] | None = None,
 ) -> None:
     """Apply the SiPM response to the photoelectrons and append them to `out_file`."""
     pe_times, pe_amps = apply_photoelectron_resolution(
@@ -716,7 +742,14 @@ def _write_chunk(
 
     with perf_block("write_hit_table_chunk()"):
         out_table = build_opt_table(
-            stp_chunk, pe_times, pe_amps, is_saturated, expected_pes, runid, usability
+            stp_chunk,
+            pe_times,
+            pe_amps,
+            is_saturated,
+            expected_pes,
+            runid,
+            usability,
+            expected_pes_regions,
         )
         reboost.write_hit_table_chunk(
             out_table,
@@ -799,6 +832,7 @@ def write_scintillation_photoelectrons(
     *,
     settings: Mapping,
     rows_per_chunk: int,
+    regions: Mapping[str, Callable] | None = None,
     perf_block: Callable[[str], AbstractContextManager] = nullcontext,
 ) -> dict[str, NumdetStats]:
     """Write the photoelectrons of the scintillation light seen by one SiPM.
@@ -848,6 +882,13 @@ def write_scintillation_photoelectrons(
     rows_per_chunk
         Number of scintillator hits to read at once. A window is never split
         between chunks, so a chunk can hold more.
+    regions
+        For each region, a function that takes the global step positions in
+        mm (``xloc``, ``yloc``, ``zloc``) and returns a mask of the steps
+        inside it. With ``store_expected_pes``, the expected number of
+        photoelectrons from the light of the steps inside each region is
+        stored as ``expected_pes_<region>``. Only for light sources with an
+        optical map.
     perf_block
         Context manager of a :func:`reboost.profile.make_profiler`, used to time the
         reboost calls.
@@ -906,6 +947,7 @@ def write_scintillation_photoelectrons(
         w_end = min(w_end, n_windows)
 
         pe_times, expected_pes, t0, evtid, window_idx = ([] for _ in range(5))
+        expected_pes_regions = {region: [] for region in regions or {}}
         for name, (first_row, w) in windows.items():
             i, j = np.searchsorted(w, [w_start, w_end])
             if i == j:
@@ -920,7 +962,17 @@ def write_scintillation_photoelectrons(
             # a hit at the cap has max_pes_per_hit photoelectrons, so its
             # window is flagged as saturated after pooling
             if name in stats:
-                times, _, expected, chunk_stats = optmap_to_pes(
+                # in m as reboost reads them: positions without units are in m
+                region_masks = {
+                    region: func(
+                        *(
+                            units_conv_ak(stp_chunk[f], "m") * 1000
+                            for f in ("xloc", "yloc", "zloc")
+                        )
+                    )
+                    for region, func in (regions or {}).items()
+                }
+                times, _, expected, expected_regions, chunk_stats = optmap_to_pes(
                     stp_chunk.view_as("ak"),
                     optmaps[name],
                     sipm,
@@ -928,9 +980,12 @@ def write_scintillation_photoelectrons(
                     map_scaling=map_scaling[name],
                     max_pes_per_hit=max_pes_per_hit,
                     store_expected_pes=store_expected_pes,
+                    region_masks=region_masks,
                     perf_block=perf_block,
                 )
                 stats[name] += chunk_stats
+                for region, e in expected_regions.items():
+                    expected_pes_regions[region].append(e)
             else:
                 times, expected = light_model_to_pes(
                     stp_chunk,
@@ -949,16 +1004,26 @@ def write_scintillation_photoelectrons(
             evtid.append(hits.evtid.nda)
             window_idx.append(w[i:j] - w_start)
 
+        window_idx = np.concatenate(window_idx)
         with perf_block("pool_photoelectrons()"):
             window_table, pooled, is_saturated, expected = pool_photoelectrons(
                 ak.concatenate(pe_times),
                 np.concatenate(expected_pes) if store_expected_pes else None,
                 np.concatenate(t0),
                 np.concatenate(evtid),
-                np.concatenate(window_idx),
+                window_idx,
                 w_end - w_start,
                 max_pes_per_hit,
             )
+            expected_regions = {
+                region: ak.to_numpy(
+                    ak.sum(
+                        group_by_window(np.concatenate(e), window_idx, w_end - w_start),
+                        axis=1,
+                    )
+                )
+                for region, e in expected_pes_regions.items()
+            }
 
         _write_chunk(
             window_table,
@@ -972,6 +1037,7 @@ def write_scintillation_photoelectrons(
             usability,
             settings,
             perf_block,
+            expected_regions,
         )
         w_start = w_end
 
