@@ -846,3 +846,9 @@ def test_simlist_named(fresh_config):
     config["simlist"] = ["~simlists:nope"]
     with pytest.raises(SimflowConfigError):
         agg.process_simlist(config)
+
+
+def test_gen_tuning_runlists(config):
+    runlists = agg.gen_tuning_runlists(config)
+    assert list(runlists) == agg.gen_list_of_tuning_simids(config)
+    assert runlists["birds_nest_K40"] == ["l200-p02-r000-phy"]

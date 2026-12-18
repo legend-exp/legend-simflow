@@ -1,5 +1,7 @@
+from functools import partial
+
 from legendsimflow import aggregate, patterns
-from legendsimflow.metadata import get_tier_settings
+from legendsimflow.metadata import deferred_tier_setting, get_tier_settings, hpge_fccds
 
 # realistic-PSL-based PSD simulation keeps a detector's PSL waveforms in
 # memory, pushing peak RSS above the usual 2 GB budget. left empty otherwise,
@@ -13,6 +15,8 @@ _hit_resources = (
 # once, with per-detector corrections falling back to the aoemeanmod_default in
 # the hit tier settings.
 _two_pass_aoe_corr = get_tier_settings(config, "hit").two_pass_aoe_correction
+
+_tier_setting = partial(deferred_tier_setting, config)
 
 
 def smk_hit_inputs(wc):
@@ -105,6 +109,12 @@ rule build_tier_hit:
     (`merge_hpge_aoemean_energy_dependence_pars`), computed from a pre-correction pass (see
     `build_tier_hit_precorr`).
 
+    :::{warning}
+    The detector usabilities come from the caches of
+    `cache_detector_usabilities`, which are not rebuilt when the metadata
+    changes (see there).
+    :::
+
     Uses wildcards `simid` and `jobid`.
     """
     message:
@@ -112,6 +122,15 @@ rule build_tier_hit:
     input:
         unpack(smk_hit_inputs),
         unpack(smk_build_tier_hit_extra_input),
+    params:
+        dead_layer_fraction=_tier_setting("hit", "dead_layer_fraction"),
+        store_surface_steps=_tier_setting("hit", "store_surface_steps"),
+        surface_depth_in_mm=_tier_setting("hit", "surface_depth_in_mm"),
+        eresmod_default=_tier_setting("hit", "eresmod_default"),
+        aoeresmod_default=_tier_setting("hit", "aoeresmod_default"),
+        aoemeanmod_default=_tier_setting("hit", "aoemeanmod_default"),
+        psdcuts_default=_tier_setting("hit", "psdcuts_default"),
+        fccd_in_mm=lambda wc: hpge_fccds(config.metadata),
     output:
         patterns.output_simjob_filename(config, tier="hit"),
     log:

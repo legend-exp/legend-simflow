@@ -3,9 +3,11 @@ from pathlib import Path
 from snakemake.logging import logger
 
 from legendsimflow import aggregate, patterns, utils
-from legendsimflow.metadata import get_tier_settings
+from legendsimflow.metadata import get_tier_settings, hpge_fccds, runinfo
 
 _pdf_settings = get_tier_settings(config, "pdf")
+_evt_settings = get_tier_settings(config, "evt")
+_hit_settings = get_tier_settings(config, "hit")
 
 # the files of the runs, kept only with the build_runwise_pdfs setting
 _pdf_outputs = {"pdf_file": patterns.output_tier_pdf_filename(config)}
@@ -96,6 +98,19 @@ rule build_tier_pdf:
         hpge_detectors=smk_pdf_hpge_detectors,
         # surfaced so Snakemake invalidates outputs when the regex map changes
         detector_groups=_pdf_settings.detector_groups,
+        fccd_tag_energy_thr_kev=_pdf_settings.fccd_tag_energy_thr_kev,
+        morph_dead_layer=_pdf_settings.morph_dead_layer,
+        morph_grid=_pdf_settings.morph_grid,
+        morph_fixed_grid=_pdf_settings.morph_fixed_grid,
+        morph_min_fccd_in_mm=_pdf_settings.morph_min_fccd_in_mm,
+        surface_depth_in_mm=_hit_settings.surface_depth_in_mm,
+        dead_layer_fraction=_hit_settings.dead_layer_fraction,
+        fccd_in_mm=(
+            (lambda wc: hpge_fccds(config.metadata))
+            if _pdf_settings.fccd_tag_energy_thr_kev is not None
+            or _pdf_settings.morph_dead_layer
+            else None
+        ),
     output:
         **_pdf_outputs,
     log:
@@ -119,6 +134,12 @@ rule build_pdf_from_l200data:
     `build_l200data_pdfs` setting of the `pdf` tier. The
     detector groups are those of `build_tier_pdf`.
 
+    :::{warning}
+    The channel map of the run is read from the metadata and is not tracked.
+    After a change, force the rebuild with
+    ``--forcerun build_pdf_from_l200data``.
+    :::
+
     Uses wildcard `runid`.
     """
     message:
@@ -137,6 +158,13 @@ rule build_pdf_from_l200data:
             smk_load_hpge_cache()[wildcards.runid]
         ),
         detector_groups=_pdf_settings.detector_groups,
+        geds_energy_thr_kev=_evt_settings.geds_energy_thr_kev,
+        skip_opt=_evt_settings.skip_opt,
+        lar_veto_multiplicity_thr=_evt_settings.lar_veto_multiplicity_thr,
+        lar_veto_energy_sum_pe_thr=_evt_settings.lar_veto_energy_sum_pe_thr,
+        simulate_psd=_hit_settings.simulate_psd,
+        simulate_psd_with_psl=_hit_settings.simulate_psd_with_psl,
+        livetime_in_s=lambda wc: runinfo(config.metadata, wc.runid).livetime_in_s,
     output:
         patterns.output_l200data_pdf_filename(config),
     log:

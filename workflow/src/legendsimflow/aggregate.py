@@ -955,6 +955,11 @@ def gen_list_of_tuning_simids(config: SimflowConfig) -> list[str]:
     ]
 
 
+def gen_tuning_runlists(config: SimflowConfig) -> dict[str, list[str]]:
+    """The runlist of each tuning `simid`, see :func:`gen_list_of_tuning_simids`."""
+    return {s: get_runlist(config, s) for s in gen_list_of_tuning_simids(config)}
+
+
 def gen_list_of_merged_drift_time_scans(config: SimflowConfig) -> list[Path]:
     """Generate the list of merged drift-time scan files, one per tuning `simid`."""
     return [

@@ -20,6 +20,7 @@ import re
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 
+import dbetto
 import lh5
 from dbetto import AttrsDict
 from dbetto.catalog import Catalog
@@ -224,6 +225,24 @@ def get_opt_light_sources(config: SimflowConfig, optmap_per_sipm: bool) -> Attrs
     return get_opt_scintillators(config)
 
 
+def opt_light_source_tables(config: SimflowConfig) -> list[str]:
+    """Names of the `stp` tables of the light sources of the ``opt`` tier."""
+    optmap_per_sipm = get_tier_settings(config, "opt").optmap_per_sipm
+    return [s.table for s in get_opt_light_sources(config, optmap_per_sipm).values()]
+
+
+def evt_random_coincidences(config: SimflowConfig) -> dict | None:
+    """Settings of the random coincidences of the ``evt`` tier, `None` if off."""
+    settings = get_tier_settings(config, "evt")
+    if not settings.add_random_coincidences:
+        return None
+    return {
+        "mode": settings.random_coincidence_mode,
+        "runid": settings.random_coincidence_runid,
+        "l200data": config.paths.get("l200data", None),
+    }
+
+
 def deferred_tier_setting(config: SimflowConfig, tier: str, key: str) -> Callable:
     """Make a Snakemake ``params:`` callable resolving a tier setting lazily."""
     return lambda wildcards: get_tier_settings(config, tier)[key]  # noqa: ARG005
@@ -375,6 +394,13 @@ def runinfo(metadata: MetadataRepository, runid: str) -> str:
     return runinfo_db[period][run][datatype]
 
 
+def run_livetimes(
+    metadata: MetadataRepository, runids: Iterable[str]
+) -> dict[str, float]:
+    """Livetime in seconds of each run, from `datasets.runinfo`."""
+    return {r: runinfo(metadata, r).livetime_in_s for r in runids}
+
+
 def reference_cal_run(metadata: MetadataRepository, runid: str) -> str:
     """The reference calibration run for `runid`.
 
@@ -502,6 +528,24 @@ def get_vtx_simconfig(config: SimflowConfig, simid: str) -> AttrsDict:
         raise NotImplementedError()
 
     return get_simconfig(config, "vtx", vtx_key.pop())
+
+
+def hpge_impurity_model(config: SimflowConfig) -> AttrsDict:
+    """The tuned HPGe impurity model (``paths.hpge_impurity_model``), empty if unset."""
+    path = config.paths.get("hpge_impurity_model", None)
+    return AttrsDict(dbetto.utils.load_dict(path) if path else {})
+
+
+def hpge_fccds(metadata: MetadataRepository) -> str:
+    """The FCCD fields of all HPGe diodes, as sorted JSON text."""
+    return utils.hash_dict(
+        {
+            name: diode.get("characterization", {})
+            .get("combined_0vbb_analysis", {})
+            .get("fccd_in_mm")
+            for name, diode in metadata.hardware.detectors.germanium.diodes.items()
+        }
+    )
 
 
 def get_sanitized_fccd(

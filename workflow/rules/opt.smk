@@ -139,6 +139,13 @@ rule build_tier_opt:
     The `stp` data format is preserved: SiPM tables are stored separately in
     the output file below `/hit/{sipm_name}`.
 
+    :::{warning}
+    The detector usabilities come from the cache of
+    `cache_detector_usabilities`, which is not rebuilt when the metadata
+    changes (see there). The code of a light model is not tracked either: after
+    a change, force the rebuild with ``--forcerun build_tier_opt``.
+    :::
+
     Uses wildcards `simid` and `jobid`.
     """
     message:
@@ -152,6 +159,8 @@ rule build_tier_opt:
         simstat_part_file=patterns.simstat_part_filename(config),
         usability=rules.cache_detector_usabilities.output.usability,
     params:
+        light_source=_tier_setting("opt", "light_source"),
+        store_expected_pes=_tier_setting("opt", "store_expected_pes"),
         optmap_per_sipm=_tier_setting("opt", "optmap_per_sipm"),
         # holds the optmap_scaling_factor of each light source
         scintillators=lambda wc: get_opt_scintillators(config),

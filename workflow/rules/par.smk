@@ -19,7 +19,13 @@ from pathlib import Path
 
 from legendsimflow import aggregate, patterns, utils
 from legendsimflow.exceptions import SimflowConfigError
-from legendsimflow.metadata import get_par_settings, simpars
+from legendsimflow.hpge_pars import currmod_data_cal_run
+from legendsimflow.metadata import (
+    get_par_settings,
+    hpge_impurity_model,
+    run_livetimes,
+    simpars,
+)
 
 # tuned HPGe impurity profiles, from a separate impurity-tuning production
 _impurity_model = config.paths.get("hpge_impurity_model", None)
@@ -111,11 +117,12 @@ rule make_simstat_partition_file:
             config, tier="stp", simid=wildcards.simid
         ),
     params:
-        # NOTE: these are not strictly needed here, but in this way Snakemake
-        # can track these dependencies. these variables *do get used* in the
-        # script.
-        runinfo=config.metadata.datasets.runinfo,
+        # not used by the script, which reads the same values: they are here
+        # only to rerun the rule when they change
         runlist=lambda wc: aggregate.get_runlist(config, wc.simid),
+        livetimes=lambda wc: run_livetimes(
+            config.metadata, aggregate.get_runlist(config, wc.simid)
+        ),
     output:
         patterns.simstat_part_filename(config),
     log:
@@ -130,6 +137,12 @@ rule write_l1000_hpge_metadata:
     `legend1000-metadata` holds only default records. This writes the records of
     all HPGes in the channel list, under `hardware/detectors/germanium`, to a
     temporary folder. Snakemake deletes it when the SSD jobs are done.
+
+    :::{warning}
+    The metadata is not tracked. After a change of the HPGe records, force the
+    rebuild of the SSD outputs with
+    ``--forcerun build_hpge_drift_time_map build_hpge_pulse_shape_library``.
+    :::
     """
     output:
         temp(directory(_l1000_hpge_metadata)),
@@ -193,9 +206,10 @@ rule build_hpge_drift_time_map:
         "Generating drift-time map for HPGe detector {wildcards.hpge_detector} at {wildcards.hpge_voltage}V"
     input:
         unpack(smk_hpge_psd_simulation_inputs),
-        impurity=_impurity_model or [],
+        jl_script="workflow/src/legendsimflow/scripts/make_hpge_psd_maps.jl",
     params:
         metadata_path=_hpge_metadata,
+        impurity=lambda wc: hpge_impurity_model(config).get(wc.hpge_detector),
         ssd_opts=f"{_ssd_opts} --grid-size-in-mm {_ssd.grid_size_in_mm}",
         default_impurity_curve=_psd_default_impurity_opt,
     output:
@@ -209,7 +223,7 @@ rule build_hpge_drift_time_map:
     # way to handle package dependencies nor Project.toml
     shell:
         "julia --project=workflow/src/LegendSimflow.jl --threads 1"
-        "  workflow/src/legendsimflow/scripts/make_hpge_psd_maps.jl"
+        "  {input.jl_script}"
         "    --detector {wildcards.hpge_detector}"
         "    --compute-drift-time"
         "    --metadata {params.metadata_path}"
@@ -320,9 +334,10 @@ rule build_hpge_pulse_shape_library:
         "Generating pulse-shape library for HPGe detector {wildcards.hpge_detector} at {wildcards.hpge_voltage}V"
     input:
         unpack(smk_hpge_psd_simulation_inputs),
-        impurity=_impurity_model or [],
+        jl_script="workflow/src/legendsimflow/scripts/make_hpge_psd_maps.jl",
     params:
         metadata_path=_hpge_metadata,
+        impurity=lambda wc: hpge_impurity_model(config).get(wc.hpge_detector),
         ssd_opts=f"{_ssd_opts} --grid-size-in-mm {_ssd.grid_size_in_mm}",
         default_impurity_curve=_psd_default_impurity_opt,
     output:
@@ -335,7 +350,7 @@ rule build_hpge_pulse_shape_library:
     # way to handle package dependencies nor Project.toml
     shell:
         "julia --project=workflow/src/LegendSimflow.jl --threads 1"
-        "  workflow/src/legendsimflow/scripts/make_hpge_psd_maps.jl"
+        "  {input.jl_script}"
         "    --detector {wildcards.hpge_detector}"
         "    --metadata {params.metadata_path}"
         "    {params.ssd_opts}"
@@ -429,8 +444,9 @@ rule extract_current_pulse_model:
     :::{warning}
     This rule does not have the relevant LEGEND-200 data files as input, since
     they are dynamically discovered and this would therefore slow down the DAG
-    generation. Therefore, remember to force-rerun if the input data is
-    updated!
+    generation. The channel map is read from the metadata and is not tracked
+    either. After an update of either, force the rebuild with
+    ``--forcerun extract_current_pulse_model``.
     :::
 
     Uses wildcards `runid` and `hpge_detector`.
@@ -440,10 +456,11 @@ rule extract_current_pulse_model:
     # NOTE: we don't list the file dependencies here because they are
     # dynamically generated, and that would slow down the DAG generation
     params:
-        # track l200data so the rule reruns when it changes: inputs are
-        # discovered dynamically and not listed above
+        # tracks only the path of the data production, not the files read from
+        # it (see the docstring)
         _l200data=config.paths.get("l200data", None),
         _currmod=smk_simpars("geds.currmod"),
+        _cal_runid=lambda wc: currmod_data_cal_run(config, wc.runid),
     output:
         pars_file=temp(patterns.output_currmod_filename(config)),
         plot_file=patterns.plot_currmod_filename(config),
@@ -508,6 +525,12 @@ rule extract_hpge_aoemean_energy_dependence:
     mirroring the LEGEND-200 data calibration procedure. Only built when the
     `two_pass_aoe_correction` hit-tier setting is enabled.
 
+    :::{warning}
+    The LEGEND-200 data files of the validation fit are found when the job runs
+    and are not inputs of this rule. After an update, force the rebuild with
+    ``--forcerun extract_hpge_aoemean_energy_dependence``.
+    :::
+
     Uses wildcard `hpge_detector`.
     """
     message:
@@ -515,8 +538,8 @@ rule extract_hpge_aoemean_energy_dependence:
     input:
         unpack(smk_extract_hpge_aoemean_energy_dependence_inputs),
     params:
-        # track l200data so the rule reruns when it changes: the data-side
-        # validation fit discovers files dynamically and isn't listed above
+        # tracks only the path of the data production, not the files read from
+        # it (see the docstring)
         _l200data=config.paths.get("l200data", None),
     output:
         pars_file=temp(patterns.output_aoemeanmod_filename(config)),
@@ -618,6 +641,13 @@ rule build_superpulses_from_data:
     | `n_events_preliminary` | `Scalar` |                   | Waveforms before the chi2 cut.                                  |
     | `n_events_final`       | `Scalar` |                   | Waveforms after the chi2 cut.                                   |
 
+    :::{warning}
+    The LEGEND-200 data files are found when the job runs and are not inputs of
+    this rule. The calibration run and the channel map of each run are read
+    from the metadata and are not tracked either. After an update of either,
+    force the rebuild with ``--forcerun build_superpulses_from_data``.
+    :::
+
     Uses wildcard `hpge_detector`, and `runid` if per-run superpulses are
     requested (`build_per_runid`).
     """
@@ -636,8 +666,9 @@ rule build_superpulses_from_data:
         ),
         # superpulses averaged over runs must not mix operational voltages
         opv=lambda wc: None if _build_per_runid else smk_hpge_single_voltage(wc),
-        # track l200data so the rule reruns when it changes: raw data files are
-        # discovered dynamically and not listed as inputs
+        _superpulses_settings=get_par_settings(config, "superpulses"),
+        # tracks only the path of the data production, not the files read from
+        # it (see the docstring)
         _l200data=config.paths.get("l200data", None),
     output:
         superpulses=patterns.output_superpulses_filename(
@@ -672,6 +703,7 @@ rule build_hpge_psl_scan:
         "Generating pulse-shape library scan for HPGe detector {wildcards.hpge_detector}"
     input:
         unpack(smk_hpge_psd_simulation_inputs),
+        jl_script="workflow/src/legendsimflow/scripts/make_hpge_ideal_pulse_shape_lib_scan.jl",
         scan_settings=Path(config.paths.metadata)
         / f"simprod/config/pars/{config.experiment}/geds/ssd/scan_settings.yaml",
         # params.opv reads the modelable-HPGe checkpoint
@@ -692,7 +724,7 @@ rule build_hpge_psl_scan:
     # way to handle package dependencies nor Project.toml
     shell:
         "julia --project=workflow/src/LegendSimflow.jl --threads {threads}"
-        "  workflow/src/legendsimflow/scripts/make_hpge_ideal_pulse_shape_lib_scan.jl"
+        "  {input.jl_script}"
         "    --detector {wildcards.hpge_detector}"
         "    --metadata {params.metadata_path}"
         "    {params.ssd_opts}"
@@ -721,6 +753,7 @@ rule extract_elecmod_scan:
     params:
         # track the current smoothing so the rule reruns when it changes
         _curr_mwa=smk_curr_mwa,
+        _elecmod_settings=get_par_settings(config, "elecmod"),
     output:
         pars_file=patterns.output_elecmod_scan_filename(config),
         plot_file=patterns.plot_elecmod_scan_filename(config),
@@ -851,12 +884,13 @@ rule extract_hpge_impurity_models:
         "Extracting HPGe impurity models"
     input:
         drift_time=aggregate.gen_list_of_merged_drift_time_scans(config),
-        settings=Path(config.paths.metadata)
-        / f"simprod/config/pars/{config.experiment}/geds/impurityscan/settings.yaml",
         elecmod_file=patterns.output_elecmod_scan_merged_filename(config),
     params:
         data_path=config.paths.get("l200data", None),
         simids=aggregate.gen_list_of_tuning_simids(config),
+        impurity_fit=_impurity_settings.impurity_fit,
+        # the script reads the data of these runs
+        runlists=lambda wc: aggregate.gen_tuning_runlists(config),
     output:
         pars_file=patterns.output_impurity_model_filename(config),
         plot_file=patterns.plot_impurity_model_filename(config),
@@ -920,6 +954,7 @@ rule extract_electronics_model_pars:
         _curr_mwa=smk_curr_mwa,
         # track the metadata values, read by the script and not listed above
         _elecmod=smk_simpars("geds.elecmod"),
+        _elecmod_settings=get_par_settings(config, "elecmod"),
     output:
         pars_file=temp(patterns.output_elecmod_filename(config)),
         plot_file=patterns.plot_elecmod_filename(config),
@@ -983,6 +1018,13 @@ rule extract_hpge_observables_models:
     the output may be incomplete. Completeness is validated downstream in
     ``build_tier_hit``.
 
+    :::{warning}
+    The parameter database of the LEGEND-200 data production is found when the
+    job runs and is not an input of this rule. The channel map of the run is
+    read from the metadata and is not tracked either. After an update of
+    either, force the rebuild with ``--forcerun extract_hpge_observables_models``.
+    :::
+
     Uses wildcard `runid`.
     """
     message:
@@ -990,8 +1032,8 @@ rule extract_hpge_observables_models:
     # NOTE: we don't list the file dependencies here because they are
     # dynamically generated, and that would slow down the DAG generation
     params:
-        # track l200data so the rule reruns when it changes: the parameter
-        # database is discovered dynamically and not listed above
+        # tracks only the path of the data production, not the files read from
+        # it (see the docstring)
         data_path=config.paths.get("l200data", None),
         _eresmod=smk_simpars("geds.eresmod"),
         _aoeresmod=smk_simpars("geds.aoeresmod"),

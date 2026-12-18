@@ -939,6 +939,49 @@ def test_simpars_change_reruns_par_jobs(recorded_prod, par, rule):
     assert run_prod(recorded_prod) == {}
 
 
+@pytest.mark.parametrize(
+    ("settings", "key", "value", "rule"),
+    [
+        ("tier/hit", "dead_layer_fraction", 0.3, "build_tier_hit"),
+        ("tier/opt", "store_expected_pes", True, "build_tier_opt"),
+        ("tier/evt", "random_coincidence_mode", "noise_trigger", "build_tier_evt"),
+        ("tier/pdf", "morph_min_fccd_in_mm", 0.7, "build_tier_pdf"),
+        (
+            "pars/legend/geds/superpulses",
+            "target_wfs",
+            50,
+            "build_superpulses_from_data",
+        ),
+        (
+            "pars/legend/geds/elecmod",
+            "max_calls",
+            123,
+            "extract_electronics_model_pars",
+        ),
+    ],
+)
+def test_settings_change_reruns_rule(recorded_prod, settings, key, value, rule):
+    folder = recorded_prod["metadata"] / "simprod/config" / settings
+    if settings.startswith("tier/"):
+        folder /= "legend"
+    path = folder / "settings.yaml"
+    data = yaml.safe_load(path.read_text()) if path.exists() else {}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(yaml.safe_dump((data or {}) | {key: value}))
+
+    assert rule in run_prod(recorded_prod)
+    assert run_prod(recorded_prod) == {}
+
+
+def test_livetime_change_reruns_partitioning(recorded_prod):
+    path = recorded_prod["metadata"] / "datasets/runinfo.yaml"
+    data = yaml.safe_load(path.read_text())
+    data["p02"]["r000"]["phy"]["livetime_in_s"] *= 2
+    path.write_text(yaml.safe_dump(data))
+
+    assert "make_simstat_partition_file" in run_prod(recorded_prod)
+
+
 def test_opt_reads_the_map_of_each_light_source(tmp_path):
     steps = ["vtx", "stp", "par", "opt"]
     pen = {
