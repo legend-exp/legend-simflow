@@ -179,6 +179,9 @@ hpge_surface:
   product: positions
 ```
 
+For ⁴²K on the surfaces near the HPGe detectors, weighted by the LAr volume
+around each detector, see {ref}`k42-surface-vtx`.
+
 `command` (required)
 
 : the shell command that generates the vertices. The Simflow fills `{GDML_FILE}`

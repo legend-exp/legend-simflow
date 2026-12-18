@@ -55,7 +55,8 @@ dependencies = [
     "legend-dataflow-scripts >=0.3.3,<0.4",
     "legend-lh5io >=0.2.4",
     "legend-pydataobj >=2",
-    "legend-pygeom-l200 >=0.12",
+    # FIXME: the pen-microshroud branch of the fork (hpge_microshrouds); revert before merge
+    "legend-pygeom-l200 @ git+https://github.com/lvarriano/legend-pygeom-l200.git@8ca47b9497663b95c18ac1cfa0fc390aff4553f0",
     "legend-pygeom-l1000 >=0.6.2",
     "legend-pygeom-hades >=1.0.0",
     "legend-pygeom-tools >=0.8",
@@ -103,6 +104,7 @@ all = [
 [project.scripts]
 snakemake-nersc = "legendsimflow.cli:snakemake_nersc_cli"
 snakemake-nersc-batch = "legendsimflow.cli:snakemake_nersc_batch_cli"
+legend-simflow-k42-surface-vtx = "legendsimflow.surface_vtx:cli"
 
 [tool.pixi.workspace]
 channels = ["conda-forge", "bioconda"]
@@ -121,7 +123,6 @@ dbetto = ">=1.4.1,<1.5"
 legend-lh5io = ">=0.2.4,<0.3"
 legend-pydataobj = ">=2,<2.1"
 pylegendmeta = ">=1.11,<1.12"
-legend-pygeom-l200 = ">=0.12,<0.13"
 legend-pygeom-l1000 = ">=0.6.2,<0.7"
 legend-pygeom-tools = ">=0.8,<0.9"
 dspeed = ">=2.4.1,<2.5"
