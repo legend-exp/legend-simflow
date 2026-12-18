@@ -625,3 +625,10 @@ def test_aoe_lookups_read_default_block(config, test_l200data, tmp_path):
         expected = lookup(*args, hit_tier_name="hit")
         assert len(expected) > 0
         assert lookup(*args, hit_tier_name="hit", pars_db=new_db) == expected
+
+
+def test_currmod_data_cal_run(fresh_config):
+    runid = "l200-p02-r000-phy"
+    assert hpge_pars.currmod_data_cal_run(fresh_config, runid) is None
+    fresh_config.paths["l200data"] = Path("l200data")
+    assert hpge_pars.currmod_data_cal_run(fresh_config, runid) == "l200-p02-r000-cal"

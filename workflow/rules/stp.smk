@@ -76,6 +76,12 @@ rule build_geom_gdml:
     Run the command according to its specified executable to convert the geometry
     configuration file into a GDML file.
 
+    :::{warning}
+    The geometry generator reads the metadata (e.g. the detector geometries),
+    which is not tracked. After a change, force the rebuild with
+    ``--forcerun build_geom_gdml``.
+    :::
+
     Uses wildcards `tier` and `simid`.
     """
     message:
@@ -104,12 +110,21 @@ rule gen_remage_macro:
     {func}`legendsimflow.commands.make_remage_macro` and writes it to the
     canonical macro path under ``generated/macros/``.
 
+    :::{warning}
+    The `~defines:` entries of the generators and confinements and the
+    `product` of a `~vertices:` generator are not tracked. After a change,
+    force the rebuild with ``--forcerun gen_remage_macro``.
+    :::
+
     Uses wildcard `simid`.
     """
     message:
         "Generating remage macro for stp.{wildcards.simid}"
     input:
         geom=patterns.geom_gdml_filename(config, tier="stp"),
+        template=lambda wc: mutils.get_simconfig(
+            config, "stp", simid=wc.simid, field="template"
+        ),
     params:
         # make this rule dependent on the actual simconfig block it is very
         # important here to ignore the simconfig fields that, if updated,
@@ -150,11 +165,6 @@ rule build_tier_stp:
     {func}`legendsimflow.commands.make_remage_macro` from `simconfig.yaml`.
 
     Uses wildcards `simid` and `jobid`.
-
-    :::{note}
-    The output remage file is declared as `protected` to avoid accidental
-    deletions, since it typically takes a lot of resources to produce it.
-    :::
     """
     message:
         "Producing output file for job stp.{wildcards.simid}.{wildcards.jobid}"

@@ -803,14 +803,15 @@ def union_detector_uids(evt_files: Sequence[str | Path]) -> dict[str, int]:
 
 
 def hash_dict(d: dict | AttrsDict) -> str:
-    """Compute the hash of a Python dict."""
+    """Return `d` as JSON text with sorted keys, independent of the key order.
+
+    Used in Snakemake ``params`` to track a block of settings. The text is
+    readable, so Snakemake can show what changed, but it grows with `d`.
+    """
     if isinstance(d, AttrsDict):
         d = d.to_dict()
 
     return json.dumps(d, sort_keys=True)
-
-    # NOTE: alternatively, return sha256 (shorter string but bad for diffs)
-    # return hashlib.sha256(s.encode()).hexdigest()
 
 
 def string_to_remage_seed(s: str, seed: int = 0) -> int:

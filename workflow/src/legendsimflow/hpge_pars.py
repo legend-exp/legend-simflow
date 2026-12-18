@@ -37,8 +37,8 @@ from pygama.math.distributions import gaussian
 from pygama.pargen import AoE_cal, energy_cal
 from reboost.hpge.psd import _current_pulse_model as current_pulse_model
 
+from . import SimflowConfig, utils
 from . import metadata as mutils
-from . import utils
 from .utils import get_dict_value as _getpar
 
 log = logging.getLogger(__name__)
@@ -821,6 +821,20 @@ def lookup_file_paths(l200data: str, runid: str, hit_tier_name: str) -> AttrsDic
     ]
 
     return AttrsDict({"raw": raw_files, "hit": hit_files})
+
+
+def currmod_data_cal_run(config: SimflowConfig, runid: str) -> str | None:
+    """The calibration run the current-pulse model of `runid` is fitted on.
+
+    `None` without ``paths.l200data`` or if the ``currmod`` parameters of the
+    run have a ``default`` entry, used instead of a fit.
+    """
+    currmod = mutils.simpars(
+        config.metadata, "geds.currmod", runid, config.experiment, default=None
+    )
+    if config.paths.get("l200data", None) is None or "default" in (currmod or {}):
+        return None
+    return mutils.reference_cal_run(config.metadata, runid)
 
 
 def lookup_currmod_fit_inputs(

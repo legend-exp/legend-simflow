@@ -3,7 +3,8 @@ from functools import partial
 from legendsimflow import patterns, aggregate
 from legendsimflow.metadata import (
     deferred_tier_setting,
-    get_opt_scintillators,
+    evt_random_coincidences,
+    opt_light_source_tables,
     get_tier_settings,
 )
 
@@ -49,6 +50,15 @@ rule build_tier_evt:
     (union of hit and opt tiers) is also written, to enable downstream
     per-group filtering in the `pdf` tier.
 
+    :::{warning}
+    The random-coincidence evt files are discovered in the LEGEND-200 data
+    production and are not inputs of this rule. The run information read from
+    the metadata is not tracked either. After an update of either, force the
+    rebuild with ``--forcerun build_tier_evt``. The detector usabilities and
+    rawids come from the caches of `cache_detector_usabilities`, which are not
+    rebuilt when the metadata changes (see there).
+    :::
+
     Uses wildcards `simid` and `jobid`.
     """
     message:
@@ -87,18 +97,14 @@ rule build_tier_evt:
         spms_energy_thr_pe=_tier_setting("evt", "spms_energy_thr_pe"),
         lar_veto_multiplicity_thr=_tier_setting("evt", "lar_veto_multiplicity_thr"),
         lar_veto_energy_sum_pe_thr=_tier_setting("evt", "lar_veto_energy_sum_pe_thr"),
-        scintillators=(None if _skip_opt else lambda wc: get_opt_scintillators(config)),
+        scintillator_tables=(
+            None if _skip_opt else lambda wc: opt_light_source_tables(config)
+        ),
         skip_opt=_skip_opt,
         skip_hit=_skip_hit,
-        # with add_random_coincidences, this rule reads forced-trigger evt
-        # files discovered dynamically from l200data and not listed as inputs;
-        # track the path so it reruns on change (None otherwise to avoid
-        # spurious reruns)
-        _l200data=(
-            config.paths.get("l200data", None)
-            if _evt_settings.add_random_coincidences
-            else None
-        ),
+        store_vtx=_tier_setting("evt", "store_vtx"),
+        # the l200data path only, not the files read from it (see the docstring)
+        random_coincidences=lambda wc: evt_random_coincidences(config),
     output:
         patterns.output_simjob_filename(config, tier="evt"),
     log:

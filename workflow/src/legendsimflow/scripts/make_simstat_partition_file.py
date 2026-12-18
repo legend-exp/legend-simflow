@@ -89,9 +89,7 @@ def main() -> None:
     log.debug("n_events per job: %s", n_events)
 
     # get the run livetimes
-    run_livetimes = {
-        run: mutils.runinfo(metadata, run).livetime_in_s for run in runlist
-    }
+    run_livetimes = mutils.run_livetimes(metadata, runlist)
 
     # now partition the number of events according to the livetime fractions
     total_events = sum(n_events.values())

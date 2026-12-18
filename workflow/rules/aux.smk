@@ -21,6 +21,7 @@ from legendsimflow.exceptions import SimflowConfigError
 from legendsimflow.metadata import (
     get_tier_settings,
     get_par_settings,
+    hpge_impurity_model,
     simulates_hpge_psd,
 )
 
@@ -213,22 +214,27 @@ checkpoint cache_modelable_hpges:
     on this checkpoint so that the DAG can be re-evaluated after the cache is
     built.
 
-    The cache is rebuilt when the runs, the modeling settings or the tuned HPGe
-    impurity model (``paths.hpge_impurity_model``) of the Simflow change, but
-    not when the metadata changes: the metadata files are not
-    inputs, since a change in any of them, even for other detectors or runs,
-    would rebuild the cache. After a metadata update, force the rebuild with
-    ``--forcerun cache_modelable_hpges``.
+    The cache is rebuilt when the runs, the modeling settings or the detectors
+    of the tuned HPGe impurity model (``paths.hpge_impurity_model``) of the
+    Simflow change.
+
+    :::{warning}
+    The cache is not rebuilt when the metadata changes: the metadata files are
+    not inputs, since a change in any of them, even for other detectors or
+    runs, would rebuild the cache. After a metadata update, force the rebuild
+    with ``--forcerun cache_modelable_hpges``, in a separate call before the
+    rest of the Simflow.
+    :::
 
     No wildcards are used.
     """
     localrule: True
     message:
         "Caching modelable HPGe detectors"
-    input:
-        impurity=config.paths.get("hpge_impurity_model", []),
     params:
         runids=lambda wc: sorted(aggregate.gen_list_of_all_runids(config)),
+        # only the detector names of the tuned impurity model are used
+        tuned_hpges=lambda wc: sorted(hpge_impurity_model(config)),
         tune_hpge_impurities_on_data=_tune_impurity,
         min_voltage_above_depletion_in_V=get_par_settings(
             config, "modeling"
@@ -263,9 +269,14 @@ rule cache_detector_usabilities:
     ``rawid.yaml``, ``psd_usability.yaml``), each a mapping
     ``runid -> detector -> value``.
 
-    The cache is rebuilt when the runs of the Simflow change, but not when the
-    metadata changes (see `cache_modelable_hpges`). After a metadata update,
-    force the rebuild with ``--forcerun cache_detector_usabilities``.
+    The cache is rebuilt when the runs of the Simflow change.
+
+    :::{warning}
+    The cache is not rebuilt when the metadata changes (see
+    `cache_modelable_hpges`). After a metadata update, force the rebuild with
+    ``--forcerun cache_detector_usabilities``, in a separate call before the
+    rest of the Simflow.
+    :::
     """
     localrule: True
     message:

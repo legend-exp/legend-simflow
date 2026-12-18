@@ -39,7 +39,7 @@ from legendsimflow.drift_time import (
     get_simulated_drift_times,
 )
 from legendsimflow.impurity_tuning import get_wf_chi2, plot_cost_surface, read_evt_data
-from legendsimflow.metadata import get_runlist
+from legendsimflow.metadata import get_par_settings, get_runlist
 from legendsimflow.plot import decorate
 from legendsimflow.scripts import log_script_invocation
 
@@ -65,7 +65,6 @@ def _map_to_runs(
         "elecmod_file": "input.elecmod_file",
         "pars_file": "output.pars_file",
         "plot_file": "output.plot_file",
-        "settings": "input.settings",
         "simids": "params.simids",
         "log_file": "log[0]",
         "simflow_config": "config",
@@ -141,7 +140,7 @@ def main() -> None:
         type=str,
         required=False,
         default=None,
-        help="Path to YAML file with settings for the fit (e.g. initial values, limits, comparison window); ",
+        help="impurityscan settings YAML, default: the impurityscan par settings",
     )
     parser.add_argument(
         "--plot-file",
@@ -171,10 +170,13 @@ def main() -> None:
     # make a profiler to track performance of the script
     perf_block, print_perf, _ = reboost.make_profiler()
 
-    settings = defaults.merge(
-        dbetto.utils.load_dict(args.settings) if args.settings is not None else {},
-        defaults.PAR_SETTINGS["impurityscan"],
-    ).impurity_fit
+    if args.settings is not None:
+        settings = defaults.merge(
+            dbetto.utils.load_dict(args.settings), defaults.PAR_SETTINGS["impurityscan"]
+        )
+    else:
+        settings = get_par_settings(config, "impurityscan")
+    settings = settings.impurity_fit
     energy_range = settings.energy_range_in_keV
 
     # scale for in cost functions

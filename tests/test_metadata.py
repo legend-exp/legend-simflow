@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import shutil
 import tempfile
 from pathlib import Path
@@ -468,3 +469,39 @@ def test_get_opt_light_sources_per_sipm(config, monkeypatch):
 
     assert set(metadata.get_opt_light_sources(config, False)) == {"lar", "pen"}
     assert set(metadata.get_opt_light_sources(config, True)) == {"lar"}
+
+
+def test_run_livetimes(config):
+    assert metadata.run_livetimes(config.metadata, ["l200-p02-r000-phy"]) == {
+        "l200-p02-r000-phy": 10000
+    }
+
+
+def test_hpge_fccds(config):
+    fccds = json.loads(metadata.hpge_fccds(config.metadata))
+    assert fccds["B99000A"]["value"] == 0.75
+
+
+def test_hpge_impurity_model(fresh_config, tmp_path):
+    assert metadata.hpge_impurity_model(fresh_config) == {}
+    path = tmp_path / "impurity.yaml"
+    path.write_text("V99000A:\n  alpha: 1.0\n")
+    fresh_config.paths["hpge_impurity_model"] = path
+    assert metadata.hpge_impurity_model(fresh_config).V99000A.alpha == 1.0
+
+
+def test_opt_light_source_tables(config):
+    assert metadata.opt_light_source_tables(config) == ["liquid_argon"]
+
+
+def test_evt_random_coincidences(config, monkeypatch):
+    settings = metadata.get_tier_settings(config, "evt")
+    assert metadata.evt_random_coincidences(config)["mode"] == (
+        settings.random_coincidence_mode
+    )
+    monkeypatch.setattr(
+        metadata,
+        "get_tier_settings",
+        lambda *_: AttrsDict(settings | {"add_random_coincidences": False}),
+    )
+    assert metadata.evt_random_coincidences(config) is None
