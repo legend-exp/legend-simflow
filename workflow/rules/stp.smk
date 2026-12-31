@@ -114,14 +114,19 @@ rule gen_remage_macro:
         # make this rule dependent on the actual simconfig block it is very
         # important here to ignore the simconfig fields that, if updated,
         # should not trigger re-creation of existing files. we ignore then
-        # `number_of_jobs` and `primaries_per_job`. Bonus: we ignore
+        # `number_of_jobs`, `primaries_per_job` and `threads`. Bonus: we ignore
         # `geom_config_extra` because that dependency is already tracked by
         # `input.geom`.
         _simconfig_hash=lambda wc: mutils.smk_hash_simconfig(
             config,
             wc,
             tier="stp",
-            ignore=["geom_config_extra", "number_of_jobs", "primaries_per_job"],
+            ignore=[
+                "geom_config_extra",
+                "number_of_jobs",
+                "primaries_per_job",
+                "threads",
+            ],
         ),
     output:
         patterns.input_simjob_filename(config, tier="stp"),
@@ -138,7 +143,7 @@ def smk_remage_run(wildcards, input, output, threads):
         tier="stp",
         geom=input.geom,
         output=output,
-        procs=threads,
+        threads=threads,
         macro_free=False,
     )
 
@@ -173,7 +178,7 @@ rule build_tier_stp:
         patterns.log_filename(config, tier="stp"),
     benchmark:
         patterns.benchmark_filename(config, tier="stp")
-    threads: 1
+    threads: lambda wc: mutils.get_simconfig(config, "stp", wc.simid).get("threads", 1)
     shell:
         # NOTE: since this can be a chain of commands, let's wrap it in {} to
         # make sure that all stderr/stdout is properly redirected to the log

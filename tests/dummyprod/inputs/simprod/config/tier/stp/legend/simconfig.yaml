@@ -4,6 +4,7 @@ birds_nest_K40:
   confinement: ~defines:birds_nest
   primaries_per_job: 10_000
   number_of_jobs: 2
+  threads: 2
 
 pen_plates_Ra224_to_Pb208:
   template: $_/template.mac

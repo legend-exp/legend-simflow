@@ -269,8 +269,8 @@ stp.sis1_z8630_slot2_Bi212_to_Pb208                        135.0                
 The columns are:
 
 - **`runtime [sec]`** — wall time of the benchmark job as reported by _remage_.
-- **`speed (hot loop) [ev/sec]`** — average simulation throughput from the
-  _remage_ event-loop statistics (averaged over threads if multithreaded).
+- **`speed (hot loop) [ev/sec]`** — events simulated per second by a job, all
+  its threads together, from the _remage_ event-loop statistics.
 - **`evts / 1h`** — exact number of events that would be produced in one hour at
   the measured speed.
 - **`...rounded`** — same value rounded down to two significant figures with

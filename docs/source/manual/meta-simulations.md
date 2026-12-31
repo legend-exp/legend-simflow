@@ -57,6 +57,11 @@ macro commands, see
 
 : the number of independent jobs the simulation is split into.
 
+`threads` (optional)
+
+: the number of _remage_ threads of each job, 1 by default. The threads share
+the `primaries_per_job` primaries.
+
 `macro_substitutions` (optional)
 
 : values for placeholders of the template, as `KEY: value`, used as `$KEY` in

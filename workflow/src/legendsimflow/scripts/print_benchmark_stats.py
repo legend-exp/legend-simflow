@@ -95,18 +95,18 @@ for simd in sorted(logdir.glob("*/*")):
     evts_1h_round = "..."
     njobs_round = "..."
 
-    # pool the per-thread samples of all benchmark jobs of this simid
-    thread_speeds: list[float] = []
+    # one speed per benchmark job of this simid
+    speeds: list[float] = []
     runtimes: list[float] = []
 
     for jobd in simd.glob("*.log"):
         with jobd.open("r", encoding="utf-8") as f:
             data = f.read()
 
-        # extract events/sec for each thread
+        # extract events/sec, printed by each remage process of the job
         job_speeds = [float(m.group(2)) for m in speed_pattern.finditer(data)]
 
-        # get the runtime of each thread
+        # get the runtime of each process
         job_runtimes = [
             timedelta(
                 days=int(d), hours=int(h), minutes=int(mi), seconds=int(s)
@@ -118,12 +118,13 @@ for simd in sorted(logdir.glob("*/*")):
         if not job_speeds or not job_runtimes:
             continue
 
-        thread_speeds += job_speeds
+        # the processes of a job run at the same time
+        speeds.append(sum(job_speeds))
         runtimes += job_runtimes
 
-    if thread_speeds and runtimes:
+    if speeds and runtimes:
         runtime = mean(runtimes)
-        speed = mean(thread_speeds)
+        speed = mean(speeds)
 
         evts_1h = int(speed * 3600)
         evts_1h_round = int(round_down_2sf_5(speed * 3600))

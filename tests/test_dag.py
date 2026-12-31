@@ -647,6 +647,19 @@ def test_pdf_one_job_per_simid(tmp_path):
     assert job.wildcards["simid"] == "birds_nest_K40"
 
 
+def test_stp_threads_per_simid(tmp_path):
+    for simid, threads in {"birds_nest_K40": 2, "pen_plates_Ra224_to_Pb208": 1}.items():
+        dag = run_snakemake(
+            default_config, overrides(tmp_path / simid, simlist=f"stp.{simid}")
+        )
+        jobs = [j for j in dag.jobs if j.rule.name == "build_tier_stp"]
+        assert jobs
+        for job in jobs:
+            assert job.threads == min(threads, all_cores)
+            assert f"--threads {job.threads} " in job.params.cmd
+            assert "N_EVENTS=10000" in job.params.cmd
+
+
 def test_geom_plots_scheduled(tmp_path):
     """The geometry validation plots are scheduled with the stp tier."""
     rules = dag_rule_names(default_config, overrides(tmp_path))

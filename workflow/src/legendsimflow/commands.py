@@ -36,7 +36,7 @@ def remage_run(
     jobid: str | None = None,
     tier: str = "stp",
     geom: str | Path = "{input.geom}",
-    procs: int = 1,
+    threads: int = 1,
     output: str | Path = "{output}",
     macro_free: bool = False,
 ) -> str:
@@ -91,9 +91,8 @@ def remage_run(
     geom
         Path (or Snakemake placeholder) to the GDML geometry file. Must be an
         actual path if `macro_free` is True.
-    procs
-        Number of threads to pass to remage (integer or Snakemake placeholder).
-        Internally uses remage's ``--procs``.
+    threads
+        Number of threads to pass to remage. They share the ``N_EVENTS`` primaries.
     output
         Path (or Snakemake placeholder) to the output remage file.
     macro_free
@@ -150,7 +149,7 @@ def remage_run(
 
     # substitution rules
     cli_subs = {
-        "N_EVENTS": int(n_prim_pj / int(procs)),
+        "N_EVENTS": int(n_prim_pj),
         "SEED": utils.string_to_remage_seed(str(output), seed=config.simflow_rng_seed),
     }
     if jobid is not None:
@@ -169,8 +168,8 @@ def remage_run(
         "--merge-output-files",
         "--overwrite",
         "--log-level=detail",
-        "--procs",
-        str(procs),
+        "--threads",
+        str(threads),
         "--gdml-files",
         str(geom),
         "--output-file",
